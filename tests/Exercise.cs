@@ -76,7 +76,7 @@ partial class Desk {
     void ControlSheet(string name){
         var fields=Stack(T("更改状态",14,Muted,true),Surface(MenuRows(Store.States,"处理中",x=>{},186)));
         var priority=Stack(T("优先级",14,Muted,true),Surface(MenuRows(Store.Priorities,"普通",x=>{},202)),
-            T("更多操作",14,Muted,true),Surface(MenuRows(new[]{"设置跟进提醒","添加附件","查看关系树","移入回收站"},"",x=>{},202)));
+            T("更多操作",14,Muted,true),Surface(MenuRows(ItemActions,"",x=>{},202)));
         var dates=Stack(T("跟进日期",14,Muted,true),Surface(DateMenu(DateField(Store.Today))));
         var g=G("218 234 338");Put(g,fields);Put(g,priority,1);Put(g,dates,2);
         var host=Box(g,Ground,0,24);host.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,FontFamily);
@@ -86,7 +86,7 @@ partial class Desk {
         var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using(var f=File.Create(probe+"-"+name+".png"))enc.Save(f);
         var heads=Desc<Button>(host).Where(x=>x.Tag is string).ToList();
-        CheckTest(heads.Count==14&&heads.All(b=>b.ActualHeight==36&&b.ActualWidth>=165),"consistent flyout rows "+name);
+        CheckTest(heads.Count==15&&heads.All(b=>b.ActualHeight==36&&b.ActualWidth>=165),"consistent flyout rows "+name);
         double drift=0;
         foreach(var b in heads){
             foreach(var block in Desc<TextBlock>(b)){
@@ -158,6 +158,13 @@ partial class Desk {
         CheckTest(db.Photos(newly,"notes").Count==0&&db.Photos(newly,"detail").Count==1,"edit undo preserves original image");
         Go("全部事项","",leaf);toast.Visibility=Visibility.Collapsed;UpdateLayout();
         Snap(probe+"-outline.png");
+        CheckTest(!Desc<TextBlock>(details).Any(t=>t.Text.StartsWith("操作详情"))&&ItemActions.Contains("操作详情"),"activity only in item menu");
+        CheckTest(Desc<TextBox>(details).Any(t=>t.Text=="插图已替换，待复核。"&&t.FontSize==16),"larger progress body");
+        runDialog=w=>{
+            CheckTest(w.Title=="操作详情"&&Desc<TextBox>(w).Any(x=>x.Text=="创建事项")&&!Desc<TextBox>(w).Any(x=>x.Text=="插图已替换，待复核。"),"secondary events only in activity dialog");
+            Click(w,"完成");
+        };
+        ItemAction(db.Read(leaf),"操作详情");
         var codes=Desc<TextBlock>(work).Where(t=>System.Text.RegularExpressions.Regex.IsMatch(t.Text,@"#\d+")).ToList();
         CheckTest(codes.Count==1&&codes[0].Text.Contains("事项编号")&&Desc<TextBlock>(details).Contains(codes[0]),"only detail footer shows code");
         var sc=Desc<ScrollViewer>(details).First(s=>s.Content is StackPanel);

@@ -4,7 +4,7 @@
 
 <h1 align="center">Threadmark · 拾序</h1>
 <p align="center">A local-first Windows task tracker with linked follow-ups and a searchable timeline.</p>
-<p align="center">Windows x64 &nbsp;·&nbsp; WPF &nbsp;·&nbsp; SQLite &nbsp;·&nbsp; 1.2.0</p>
+<p align="center">Windows x64 &nbsp;·&nbsp; WPF &nbsp;·&nbsp; SQLite &nbsp;·&nbsp; 1.2.1</p>
 
 拾序是一款本地运行的 Windows 事项管理工具。输入标题即可登记，之后随时补充进展。一件事需要分头处理时，可以创建多条后续，各自安排提醒、记录进展和结案，再从关系树回看整个过程。
 
@@ -40,7 +40,7 @@
 | 查找与筛选 | 按 Ctrl + K 搜索标题、标签、备注与历史进展，按日期和优先级筛选 |
 | 多种视图 | 在列表、表格、看板、日历和关系树之间切换 |
 | 本地存储 | 支持附件、回收站、单步撤销、每日快照和完整备份 |
-| 处理记录 | 默认显示进展和业务状态变化，展开下方的「操作详情」可查登记、编辑、关联、附件及回收站操作。 |
+| 处理记录 | 默认显示进展和业务状态变化，从事项详情右上角的「…」打开「操作详情」可查登记、编辑、关联、附件及回收站操作。 |
 | 回收站 | 在列表勾选多条或全选本页，点「删除所选」后确认。翻页保留选择，切换视图或更改筛选、搜索时清除选择。清空会删除所有页和筛选外的回收站事项，并尝试回收数据库空间。永久删除不可撤销，已有备份不受影响。 |
 | Excel | 预览后导入首张工作表，按日期拆分进展，导出事项及关联编号 |
 | 多屏显示 | 适应不同缩放比例。按 Ctrl + Shift + Home 将窗口移到鼠标所在屏幕 |

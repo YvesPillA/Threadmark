@@ -115,22 +115,45 @@ partial class Desk{
     TextBox CopyText(string text){
         var t=Edit(text);t.IsReadOnly=true;t.BorderBrush=C("Transparent");t.Padding=new Thickness(0);t.AcceptsReturn=true;t.TextWrapping=TextWrapping.Wrap;t.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;t.Focusable=true;t.IsReadOnlyCaretVisible=false;return t;
     }
+    static readonly string[] ItemActions={"设置跟进提醒","添加附件","查看关系树","操作详情","移入回收站"};
+    void ItemAction(Item i,string name){
+        if(name=="操作详情"){ActivityDialog(i);return;}
+        if(i.Trash)return;
+        if(name=="移入回收站"){
+            i.Trash=true;try{db.Save(i);}catch{i.Trash=false;throw;}
+            current=0;Refresh();Info("已移入回收站，可按 Ctrl + Z 撤销");
+        }
+        if(name=="添加附件")PickFiles(i.Id);
+        if(name=="设置跟进提醒")Snooze(i);
+        if(name=="查看关系树")TreeDialog(i.Id);
+    }
+    void ActivityDialog(Item i){
+        var window=Popup("操作详情",560);
+        var records=i.History.Where(e=>!Store.MainRecord(e)).Reverse().ToList();
+        var panel=Stack(Space(T(i.Title,16,Ink,true,true),0,6,0,13),Space(Divider(),0,0,0,12));
+        if(records.Count==0)panel.Children.Add(T("暂无其他操作记录",14,Muted));
+        else Timeline(panel,i,records);
+        Show(window,panel,B("完成",window.Close,Wash,Blue));
+    }
     void Timeline(StackPanel panel,Item i,List<Entry> records){
         int amount=0;var log=Stack();panel.Children.Add(log);
         Button more=null;
         Action load=()=>{foreach(var e in records.Skip(amount).Take(25)){
-            var line=G("18 *");var dot=Box(null,e.Kind=="进展"?Blue:Muted,4);dot.Width=dot.Height=7;dot.HorizontalAlignment=H.Left;dot.VerticalAlignment=V.Top;
+            var line=G("20 *");var dot=Box(null,e.Kind=="进展"?Blue:Muted,4);dot.Width=dot.Height=8;dot.HorizontalAlignment=H.Left;dot.VerticalAlignment=V.Top;
             Put(line,Space(dot,1,6));
             string time=e.Time.Length>16?e.Time.Substring(0,16):e.Time==""?"未注明日期":e.Time;
-            var entry=Stack(T(time+"   "+e.Kind,12,Muted));
-            if(!String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(CopyText(Store.VisibleLog(e)),0,4));
+            var entry=Stack(T(time+"    "+e.Kind,14,Muted));
+            if(!String.IsNullOrEmpty(e.Text)){
+                var text=CopyText(Store.VisibleLog(e));text.FontSize=16;
+                entry.Children.Add(Space(text,0,5));
+            }
             if(!String.IsNullOrEmpty(e.MediaKey)){
                 var photos=db.Photos(i.Id,e.MediaKey);
-                if(photos.Count>0)entry.Children.Add(Gallery(photos,false,Detail,!i.Trash));
+                if(photos.Count>0)entry.Children.Add(Gallery(photos,false,Detail,!i.Trash,true));
                 else if(String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(T("图片已删除",13,Muted),0,4));
             }
             Put(line,entry,1);
-            log.Children.Add(Space(line,0,4,0,11));amount++;
+            log.Children.Add(Space(line,0,6,0,14));amount++;
         }more.Visibility=amount<records.Count?Visibility.Visible:Visibility.Collapsed;};
         more=B("加载较早的记录",load,Faint,Blue);load();panel.Children.Add(more);
     }
@@ -147,15 +170,11 @@ partial class Desk{
             tools.Children.Add(Space(B("恢复事项",()=>{var restored=db.Read(i.Id);restored.Trash=false;db.Save(restored);Jump(restored.Id);},Wash,Blue,10,6),7));
         }
         else{
-            Button menu=null;
-            menu=IconButton("\uE712","更多操作",()=>Menu(menu,new[]{"设置跟进提醒","添加附件","查看关系树","移入回收站"},v=>{
-                if(v=="移入回收站"){i.Trash=true;try{db.Save(i);}catch{i.Trash=false;throw;}current=0;Refresh();Info("已移入回收站，可按 Ctrl + Z 撤销");}
-                if(v=="添加附件")PickFiles(i.Id);
-                if(v=="设置跟进提醒")Snooze(i);
-                if(v=="查看关系树")TreeDialog(i.Id);
-            }));
-            tools.Children.Add(B("编辑",()=>EditItem(i),null,Blue,9,6));tools.Children.Add(menu);
+            tools.Children.Add(B("编辑",()=>EditItem(i),null,Blue,9,6));
         }
+        Button menu=null;
+        menu=IconButton("\uE712","更多操作",()=>Menu(menu,i.Trash?new[]{"操作详情"}:ItemActions,v=>ItemAction(i,v)));
+        tools.Children.Add(menu);
         Put(head,tools,1);Put(grid,Space(head,22,13,14,0));
         var content=Stack(Space(T(i.Title,22,Ink,true,true),0,6,0,7));
         string extra=String.Join("   ·   ",new[]{i.Client,i.Category,i.Tags}.Where(v=>v!=""));
@@ -213,22 +232,9 @@ partial class Desk{
         }
         content.Children.Add(Space(Divider(),0,18,0,0));
         var main=i.History.Where(Store.MainRecord).Reverse().ToList();
-        var other=i.History.Where(e=>!Store.MainRecord(e)).Reverse().ToList();
-        content.Children.Add(Label("处理记录  ·  "+main.Count));
-        if(main.Count==0)content.Children.Add(Space(T("暂无进展或状态变更",13,Muted),0,5,0,9));
+        content.Children.Add(Space(T("处理记录  ·  "+main.Count,16,Ink,true),0,18,0,9));
+        if(main.Count==0)content.Children.Add(Space(T("暂无进展或状态变更",14,Muted),0,5,0,9));
         else Timeline(content,i,main);
-        if(other.Count>0){
-            var rest=Stack();rest.Visibility=Visibility.Collapsed;
-            Button toggle=null;
-            Func<bool,StackPanel> face=open=>Row(I(open?"\uE70D":"\uE76C",Muted,11),Space(T("操作详情  ·  "+other.Count,13,Muted,true),7));
-            toggle=B(face(false),()=>{
-                bool open=rest.Visibility!=Visibility.Visible;
-                if(open&&rest.Children.Count==0)Timeline(rest,i,other);
-                rest.Visibility=open?Visibility.Visible:Visibility.Collapsed;toggle.Content=face(open);
-            },Faint,Muted,10,8);
-            toggle.HorizontalContentAlignment=H.Left;
-            content.Children.Add(Space(toggle,0,6,0,2));content.Children.Add(Space(rest,8,9));
-        }
         content.Children.Add(Space(T((i.Created==""?"":"创建于 "+i.Created+"    ·    ")+"事项编号  #"+i.Id.ToString("D4"),12,Muted),0,10,0,4));
         var scroll=Scroll(Space(content,22,0,20,15));Put(grid,scroll,0,1);
         if(i.Trash)return;

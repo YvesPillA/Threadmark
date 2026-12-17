@@ -17,7 +17,7 @@ namespace Shixu {
 internal sealed class UpdateChannel {
     const string Latest="https://api.github.com/repositories/1499984478/releases/latest";
     const int Limit=32*1024*1024;
-    public static readonly Version Current=new Version(1,2,0);
+    public static readonly Version Current=new Version(1,2,1);
     static readonly string[] Files={"拾序.exe","ShixuBridge.exe","使用说明.txt"};
     public class Asset {
         public string name {get;set;}

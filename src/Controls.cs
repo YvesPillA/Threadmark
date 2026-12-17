@@ -75,7 +75,7 @@ partial class Desk {
                 string col=name=="重要"?"#EF9328":name=="紧急"?Red:StateColor(name);
                 var dot=Box(null,col,5);dot.Width=dot.Height=9;dot.HorizontalAlignment=H.Left;dot.VerticalAlignment=V.Center;Put(line,Space(dot,2));
             }else{
-                var icons=new Dictionary<string,string>{{"列表","\uE8FD"},{"表格","\uE80A"},{"看板","\uE8A9"},{"日历","\uE787"},{"关系树","\uE8AB"},{"添加附件","\uE723"},{"查看关系树","\uE8AB"},{"移入回收站","\uE74D"},{"设置跟进提醒","\uEA8F"},{"复制","\uE8C8"},{"粘贴","\uE77F"},{"剪切","\uE8C6"},{"全选","\uE8B3"},{"撤销","\uE7A7"}};
+                var icons=new Dictionary<string,string>{{"列表","\uE8FD"},{"表格","\uE80A"},{"看板","\uE8A9"},{"日历","\uE787"},{"关系树","\uE8AB"},{"添加附件","\uE723"},{"查看关系树","\uE8AB"},{"操作详情","\uE81C"},{"移入回收站","\uE74D"},{"设置跟进提醒","\uEA8F"},{"复制","\uE8C8"},{"粘贴","\uE77F"},{"剪切","\uE8C6"},{"全选","\uE8B3"},{"撤销","\uE7A7"}};
                 Put(line,I(icons.ContainsKey(name)?icons[name]:"\uE8CB",name=="移入回收站"?Red:Muted,14));
             }
             Put(line,T(name,14,name=="移入回收站"?Red:on?Blue:Ink,on),1);

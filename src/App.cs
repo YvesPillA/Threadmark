@@ -16,7 +16,7 @@ using Path=System.IO.Path;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: System.Reflection.AssemblyProduct("Threadmark")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.1.0")]
 namespace Shixu {
 partial class Desk:Window {
     Store db;

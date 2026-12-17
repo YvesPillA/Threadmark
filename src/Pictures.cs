@@ -121,7 +121,49 @@ partial class Desk {
         if(heading!=null)panel.Children.Add(Label(heading));
         panel.Children.Add(Gallery(photos,false,Detail,editable));
     }
-    FrameworkElement Gallery(List<string[]> photos,bool pending,Action refresh,bool editable){
+    // Keep the small persisted thumbnail. Only visible timeline pictures need a sharper copy.
+    readonly System.Threading.SemaphoreSlim previewSlots=new System.Threading.SemaphoreSlim(1);
+    void TimelinePreview(Image image,int id,BitmapSource thumb){
+        ScrollViewer viewport=null;
+        bool busy=false,failed=false,scheduled=false;
+        Func<bool> visible=()=>{
+            if(viewport==null||!image.IsLoaded||!image.IsVisible||!viewport.IsAncestorOf(image))return false;
+            var bounds=image.TransformToAncestor(viewport).TransformBounds(new Rect(image.RenderSize));
+            return bounds.IntersectsWith(new Rect(viewport.RenderSize));
+        };
+        Action update=async ()=>{
+            if(!visible()){image.Source=thumb;return;}
+            if(busy||failed||image.Source!=thumb)return;
+            busy=true;
+            await previewSlots.WaitAsync();
+            try{
+                if(!visible())return;
+                var data=db.Db.Blob(id);
+                var next=await System.Threading.Tasks.Task.Run(()=>Decode(data,544));
+                if(visible())image.Source=next;
+            }catch(Exception){failed=true;}
+            finally{busy=false;previewSlots.Release();}
+        };
+        // Read the final viewport after layout and resume decoding on the UI dispatcher.
+        Action schedule=()=>{
+            if(scheduled)return;
+            scheduled=true;
+            image.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                new Action(()=>{scheduled=false;update();}));
+        };
+        ScrollChangedEventHandler changed=(o,e)=>{if(e.OriginalSource==viewport)schedule();};
+        image.Loaded+=(o,e)=>{
+            DependencyObject parent=VisualTreeHelper.GetParent(image);
+            while(parent!=null&&!(parent is ScrollViewer))parent=VisualTreeHelper.GetParent(parent);
+            viewport=parent as ScrollViewer;
+            if(viewport!=null){viewport.ScrollChanged+=changed;schedule();}
+        };
+        image.Unloaded+=(o,e)=>{
+            if(viewport!=null)viewport.ScrollChanged-=changed;
+            viewport=null;image.Source=thumb;
+        };
+    }
+    FrameworkElement Gallery(List<string[]> photos,bool pending,Action refresh,bool editable,bool timeline=false){
         var tray=Stack();int offset=0;
         Action render=null;
         render=()=>{
@@ -130,10 +172,21 @@ partial class Desk {
             foreach(var record in photos.Skip(offset).Take(count)){
                 var r=record;int index=photos.IndexOf(r);int fid=int.Parse(r[0]);
                 var tile=G();tile.Width=pending?62:88;tile.Height=pending?52:72;
-                var image=new Image{Stretch=Stretch.UniformToFill};
+                var image=new Image{Stretch=timeline?Stretch.Uniform:Stretch.UniformToFill};
                 RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
+                BitmapSource thumb=null;
+                try{thumb=Decode(db.Db.Blob(fid,true));}catch{ /* Keep the original accessible. */ }
+                image.Source=thumb;
+                if(timeline){
+                    double width=photos.Count==1?272:184,height=photos.Count==1?204:148;
+                    if(thumb!=null){
+                        double ratio=(double)thumb.PixelWidth/thumb.PixelHeight;
+                        tile.Width=Math.Max(48,Math.Round(Math.Min(width,height*ratio)));
+                        tile.Height=Math.Max(42,Math.Round(Math.Min(height,width/ratio)));
+                        if(Math.Max(thumb.PixelWidth,thumb.PixelHeight)>=200)TimelinePreview(image,fid,thumb);
+                    }else{tile.Width=width;tile.Height=height;}
+                }
                 image.Clip=new RectangleGeometry(new Rect(0,0,tile.Width,tile.Height),8,8);
-                try{image.Source=Decode(db.Db.Blob(fid,true));}catch{image.Source=null;}
                 var b=B(image,()=>PreviewPhotos(Window.GetWindow(tray)??this,photos,index,refresh,editable),Faint,null,0,0);
                 b.HorizontalContentAlignment=H.Stretch;b.ToolTip=r[1];Put(tile,b);
                 if(pending){
