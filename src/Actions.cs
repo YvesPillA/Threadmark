@@ -22,6 +22,30 @@ partial class Desk {
         if(draftTimer!=null)draftTimer.Stop();
         foreach(var r in drafts)db.Pref(r.Key,r.Value);drafts.Clear();
     }
+    void DeleteTrash(Item selected){
+        bool all=selected==null;
+        int count=all?db.Count("trash=1"):1;
+        if(count==0)return;
+        string title=all?"清空回收站？":"永久删除此事项？";
+        string text;
+        if(all){
+            text="将永久删除回收站中的全部 "+count+" 件事项。";
+            if(query!=""||Filtered)text+="包括当前搜索或筛选未显示的事项。";
+        }else{
+            string name=selected.Title;
+            text="将永久删除「"+(name.Length>64?name.Substring(0,64)+"…":name)+"」。";
+            if(db.Count("trash=1 and parent="+selected.Id)>0)
+                text+="回收站中的后续将保留，恢复后成为独立事项。";
+        }
+        if(!Confirm(this,title,text+"相关进展、图片、附件和草稿也将删除，无法撤销。",all?"确认清空":"确认删除"))return;
+        FlushDraft();
+        int removed=db.PurgeTrash(all?(int?)null:selected.Id);
+        previous=null;current=0;
+        if(all)Go("回收站");else Refresh();
+        if(removed==0){Info("没有可删除的事项");return;}
+        if(all&&!db.CompactTrash()){Info("已清空回收站，数据库空间将在后续写入时复用");return;}
+        Info(all?"回收站已清空，共删除 "+removed+" 件事项":"已永久删除该事项");
+    }
     void Undo(){
         if(db.Undo==null){Info("暂时没有可以撤销的操作");return;}
         var act=db.Undo;act();db.Undo=null;Refresh();Info("已撤销上一步操作");

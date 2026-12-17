@@ -103,6 +103,41 @@ internal partial class Store {
         });
         return i.Id;
     }
+    // A null id means the entire recycle bin, regardless of list filters.
+    public int PurgeTrash(int? id){
+        string target=id.HasValue?"trash=1 and id="+id.Value:"trash=1";
+        string ids="select id from items where "+target;
+        int count=0;
+        Db.Tx(()=>{
+            count=Count(target);
+            if(count==0)return;
+            if(Count("trash=0 and parent in ("+ids+")")!=0)
+                throw new Exception("仍有关联的在用事项，已取消删除。");
+            if(id.HasValue){
+                // Other discarded branches must remain independently restorable.
+                foreach(var r in Db.Rows("select id from items where trash=1 and parent=?",id.Value)){
+                    var child=Read(int.Parse(r[0]));child.Parent=0;Write(child);
+                }
+            }
+            string keys=String.Join(" union all ",new[]{"draft","edit-","child-"}.Select(k=>"select '"+k+"' || id from items where "+target));
+            Db.Run("create temp table purge_files(id integer primary key)");
+            Db.Run("insert into purge_files select id from files where owner in ("+ids+")");
+            Db.Run("insert or ignore into purge_files select p.id from photos p join files f on f.id=p.id where f.owner=0 and p.draft in ("+keys+")");
+            Db.Run("delete from photos where id in (select id from purge_files)");
+            Db.Run("delete from files where id in (select id from purge_files)");
+            Db.Run("drop table temp.purge_files");
+            Db.Run("delete from prefs where k in ("+keys+")");
+            Db.Run("delete from items where "+target);
+        });
+        if(count>0)Undo=null;
+        return count;
+    }
+    public bool CompactTrash(){
+        try{
+            if(Db.One("pragma freelist_count")!="0")Db.Run("vacuum");
+            return true;
+        }catch(Exception){return false;} // The deletion has already committed.
+    }
     public bool HasDraft(string draft){return draft!=""&&Db.One("select 1 from photos where draft=? limit 1",draft)!="";}
     public void Stage(string draft,string slot,string name,byte[] data,byte[] thumb){
         if(string.IsNullOrEmpty(draft))throw new ArgumentException("图片需要归属草稿。");

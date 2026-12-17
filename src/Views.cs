@@ -12,9 +12,14 @@ partial class Desk{
     DateTime month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);
     FrameworkElement Tools(int n,bool compact){
         var grid=G("* Auto");var left=Row(T(compact?(section=="工作台"&&query==""?"待推进":"事项"):"事项",16,Ink,true),Space(T(n.ToString(),14,Muted),7));
+        if(section=="回收站"){
+            var clear=B("清空回收站",()=>DeleteTrash(null),Faint,Red,10,6);
+            clear.IsEnabled=db.Count("trash=1")>0;
+            left=Row(clear);if(!compact||(!Filtered&&n<1000))left.Children.Add(Space(T(n.ToString(),13,Muted),6));
+        }
         Put(grid,left);
         Button modes=null,sorter=null,filters=null;
-        string[] views={"列表","表格","看板","日历","关系树"};
+        string[] views=section=="回收站"?new[]{"列表","表格","看板","日历"}:new[]{"列表","表格","看板","日历","关系树"};
         modes=B(Row(I("\uE8FD",Blue,14),Space(T(view,13,Blue),6),Space(I("\uE70D",Blue,10),6)),()=>Menu(modes,views,v=>{view=v;page=0;Refresh();},view),Wash,Blue,9,7);
         sorter=IconButton("\uE8CB","排序 · "+sort,()=>Menu(sorter,new[]{"最近更新","新建时间","优先级","临近日期"},s=>{sort=s;current=page=0;Refresh();},sort));
         filters=IconButton("\uE71C","按客户、状态、优先级及更新日期筛选",FilterDialog);
@@ -77,7 +82,10 @@ partial class Desk{
         if(previous!=null)meta.Children.Insert(0,Space(IconButton("\uE72B","返回原视图  Alt + ←",previous),0,0,5));
         Put(head,meta);
         var tools=Row();
-        if(i.Trash)tools.Children.Add(B("恢复事项",()=>{var restored=db.Read(i.Id);restored.Trash=false;db.Save(restored);Jump(restored.Id);},Wash,Blue));
+        if(i.Trash){
+            tools.Children.Add(B("永久删除",()=>DeleteTrash(i),Faint,Red,10,6));
+            tools.Children.Add(Space(B("恢复事项",()=>{var restored=db.Read(i.Id);restored.Trash=false;db.Save(restored);Jump(restored.Id);},Wash,Blue,10,6),7));
+        }
         else{
             Button menu=null;
             menu=IconButton("\uE712","更多操作",()=>Menu(menu,new[]{"设置跟进提醒","添加附件","查看关系树","移入回收站"},v=>{

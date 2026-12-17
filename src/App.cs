@@ -259,6 +259,10 @@ partial class Desk:Window {
         }
     }
     FrameworkElement Empty(bool first){
+        if(section=="回收站"&&!Filtered&&query==""){
+            var empty=Stack(I("\uE74D",Muted,34),Space(T("回收站是空的",19,Ink,true),0,12));
+            empty.HorizontalAlignment=H.Center;empty.VerticalAlignment=V.Center;return empty;
+        }
         var message=Filtered?"没有符合筛选条件的事项":first?"从第一件事开始":query!=""?"没有找到匹配事项":section=="工作台"?"手头的事都处理好了":"这里还没有事项";
         var block=Stack(Art(4,124),Space(T(message,21,Ink,true),0,15,0,8),T(first?"只写标题就能登记，也可以导入已有的 Excel 记录。":query!=""?"换个关键词，或清除筛选条件。":"换个视图查看，或登记一件新事。",14,Muted));
         var actions=Row(Primary(Filtered?"清除筛选":first?"新建事项":"查看全部",()=>{if(Filtered){ResetFilters();Refresh();}else if(first)EditItem(null);else Go("全部事项");},first?"\uE710":null));

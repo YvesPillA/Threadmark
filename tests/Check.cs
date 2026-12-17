@@ -44,11 +44,51 @@ class Check {
                 Assert(t.Count()==3&&t.Count("parent=1")==2&&t.Db.Blob(1).Length==4,"restore links and attachments");
             }
             Hierarchy(dir);
+            Trash(dir);
         }finally{
             var folder=Path.Combine(dir,"每日备份");
             if(Directory.Exists(folder)){foreach(var f in Directory.GetFiles(folder))File.Delete(f);Directory.Delete(folder);}
             foreach(var file in Directory.GetFiles(dir))File.Delete(file);
             Directory.Delete(dir);
+        }
+    }
+    static void Trash(string dir){
+        var path=Path.Combine(dir,"trash.db");
+        using(var s=new Store(path)){
+            int keep=s.Save(new Item{Title="Keep"});
+            int parent=s.Save(new Item{Title="Discard"});
+            int child=s.Save(new Item{Title="Restore"},"",parent);
+            var data=new byte[]{5,1,4};
+            s.Attach(keep,"stay.bin",data);
+            s.Attach(parent,"delete.bin",data);
+            s.Stage("draft"+parent,"progress","photo.png",data,data);
+            s.Save(s.Read(parent),"note",0,"draft"+parent);
+            foreach(string k in new[]{"draft"+parent,"edit-"+parent,"child-"+parent,"draft"+keep,"new"}){
+                s.Stage(k,"detail","pending.png",data,data);s.Pref(k,"text");
+            }
+            var item=s.Read(child);item.Trash=true;s.Save(item);
+            item=s.Read(parent);item.Trash=true;s.Save(item);
+            Assert(s.PurgeTrash(keep)==0&&s.Read(keep)!=null&&s.Undo!=null,"refuse permanent deletion of active item");
+            s.Db.Run("create temp trigger stop_delete before delete on items begin select raise(abort,'forced'); end");
+            bool stopped=false;try{s.PurgeTrash(parent);}catch{stopped=true;}
+            s.Db.Run("drop trigger stop_delete");
+            Assert(stopped&&s.Read(child).Parent==parent&&s.HasDraft("draft"+parent)&&s.Db.One("select count(*) from files")=="8","purge failure rolls back files, drafts and links");
+            Assert(s.PurgeTrash(parent)==1&&s.Read(parent)==null&&s.Undo==null,"delete only selected discarded item and clear undo");
+            Assert(s.Read(child).Trash&&s.Read(child).Parent==0&&s.Count("trash=1")==1,"discarded child remains independent");
+            Assert(s.Db.One("select count(*) from files")=="3"&&s.Db.One("select count(*) from photos")=="2"&&s.Pref("edit-"+parent)==""&&s.Pref("child-"+parent)=="","delete owned media, thumbnails and pending drafts");
+            item=s.Read(child);item.Trash=false;s.Save(item);
+            Assert(s.Count()==2&&s.Count("trash=1")==0,"restore child after deleting discarded parent");
+            for(int j=0;j<52;j++){
+                int id=s.Save(new Item{Title="Discard "+j});
+                item=s.Read(id);item.Trash=true;s.Save(item);
+                if(j==0)s.Attach(id,"large.bin",new byte[2097152]);
+            }
+            long before=new FileInfo(path).Length;
+            Assert(s.PurgeTrash(null)==52&&s.Count("trash=1")==0&&s.Count()==2,"clear all pages without deleting active items");
+            Assert(s.CompactTrash()&&new FileInfo(path).Length<before&&s.Db.One("pragma integrity_check")=="ok","reclaim space and confirm database integrity");
+            Console.WriteLine("METRIC trash_before_bytes="+before+" trash_after_bytes="+new FileInfo(path).Length);
+            Assert(s.HasDraft("new")&&s.HasDraft("draft"+keep)&&s.Pref("draft"+keep)=="text"&&s.Db.Blob(1).SequenceEqual(data),"keep unrelated files and drafts");
+            Assert(s.PurgeTrash(null)==0&&s.PurgeTrash(parent)==0,"repeated cleanup is harmless");
         }
     }
     static void Hierarchy(string dir){
