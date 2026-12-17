@@ -1,0 +1,25 @@
+# Publish source files and the approved icon only. New paths are private by default.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/app.ico
+!/app.manifest
+!/build.ps1
+!/icon.ps1
+!/assets/
+/assets/*
+!/assets/threadmark.svg
+!/tools/
+/tools/*
+!/tools/build-icon.cjs
+!/src/
+/src/*
+!/src/*.cs
+!/tests/
+/tests/*
+!/tests/Check.cs
+!/tests/Branches.cs
+!/tests/Displays.cs
+!/tests/DisplayCheck.cs
+!/tests/Exercise.cs

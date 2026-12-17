@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Threadmark</title>
+  <desc id="desc">A folded, continuous check in pearl and aqua on a sapphire squircle.</desc>
+  <defs>
+    <!-- Superellipse exponent 4.95, fitted with tangent-matched cubic Bézier segments. All layers share this silhouette. -->
+    <path id="tile" d="M512 24 C557.547 24 603.093 23.882 648.64 24.181 C681.173 24.394 713.707 24.804 746.24 26.634 C770.64 28.007 795.04 30.161 819.44 34.445 C835.707 37.301 851.973 41.098 868.24 46.765 C879.627 50.732 891.013 55.608 902.4 62.111 C908.907 65.827 915.413 70.079 921.92 75.139 C926.691 78.849 931.463 82.994 936.234 87.766 C941.006 92.537 945.151 97.309 948.861 102.08 C953.921 108.587 958.173 115.093 961.889 121.6 C968.392 132.987 973.268 144.373 977.235 155.76 C982.902 172.027 986.699 188.293 989.555 204.56 C993.839 228.96 995.993 253.36 997.366 277.76 C999.196 310.293 999.606 342.827 999.819 375.36 C1000.118 420.907 1000 466.453 1000 512 C1000 557.547 1000.118 603.093 999.819 648.64 C999.606 681.173 999.196 713.707 997.366 746.24 C995.993 770.64 993.839 795.04 989.555 819.44 C986.699 835.707 982.902 851.973 977.235 868.24 C973.268 879.627 968.392 891.013 961.889 902.4 C958.173 908.907 953.921 915.413 948.861 921.92 C945.151 926.691 941.006 931.463 936.234 936.234 C931.463 941.006 926.691 945.151 921.92 948.861 C915.413 953.921 908.907 958.173 902.4 961.889 C891.013 968.392 879.627 973.268 868.24 977.235 C851.973 982.902 835.707 986.699 819.44 989.555 C795.04 993.839 770.64 995.993 746.24 997.366 C713.707 999.196 681.173 999.606 648.64 999.819 C603.093 1000.118 557.547 1000 512 1000 C466.453 1000 420.907 1000.118 375.36 999.819 C342.827 999.606 310.293 999.196 277.76 997.366 C253.36 995.993 228.96 993.839 204.56 989.555 C188.293 986.699 172.027 982.902 155.76 977.235 C144.373 973.268 132.987 968.392 121.6 961.889 C115.093 958.173 108.587 953.921 102.08 948.861 C97.309 945.151 92.537 941.006 87.766 936.234 C82.994 931.463 78.849 926.691 75.139 921.92 C70.079 915.413 65.827 908.907 62.111 902.4 C55.608 891.013 50.732 879.627 46.765 868.24 C41.098 851.973 37.301 835.707 34.445 819.44 C30.161 795.04 28.007 770.64 26.634 746.24 C24.804 713.707 24.394 681.173 24.181 648.64 C23.882 603.093 24 557.547 24 512 C24 466.453 23.882 420.907 24.181 375.36 C24.394 342.827 24.804 310.293 26.634 277.76 C28.007 253.36 30.161 228.96 34.445 204.56 C37.301 188.293 41.098 172.027 46.765 155.76 C50.732 144.373 55.608 132.987 62.111 121.6 C65.827 115.093 70.079 108.587 75.139 102.08 C78.849 97.309 82.994 92.537 87.766 87.766 C92.537 82.994 97.309 78.849 102.08 75.139 C108.587 70.079 115.093 65.827 121.6 62.111 C132.987 55.608 144.373 50.732 155.76 46.765 C172.027 41.098 188.293 37.301 204.56 34.445 C228.96 30.161 253.36 28.007 277.76 26.634 C310.293 24.804 342.827 24.394 375.36 24.181 C420.907 23.882 466.453 24 512 24 Z"/>
+    <linearGradient id="blue" x1=".12" y1="0" x2=".76" y2="1">
+      <stop stop-color="#40C8FF"/><stop offset=".39" stop-color="#1383FD"/><stop offset=".72" stop-color="#2054F6"/><stop offset="1" stop-color="#3021C7"/>
+    </linearGradient>
+    <radialGradient id="sky" cx=".045" cy=".04" r=".86">
+      <stop stop-color="#A7F8F8" stop-opacity=".66"/><stop offset=".68" stop-color="#00BAFF" stop-opacity=".14"/><stop offset="1" stop-color="#298EFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shine" cx=".97" cy=".75" r=".65">
+      <stop stop-color="#995DFF" stop-opacity=".49"/><stop offset="1" stop-color="#5361FE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".18" y2="1">
+      <stop stop-color="#FFFFFF" stop-opacity=".75"/><stop offset=".45" stop-color="#D6EEFF" stop-opacity=".08"/><stop offset="1" stop-color="#101F97" stop-opacity=".48"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1=".2" x2="1" y2=".36">
+      <stop stop-color="#C6FFFA"/><stop offset=".48" stop-color="#61F4F2"/><stop offset=".72" stop-color="#0BCBEE"/><stop offset="1" stop-color="#166ABE"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".75" y1=".04" x2=".28" y2=".99">
+      <stop stop-color="#FFFFFF"/><stop offset=".55" stop-color="#F9FDFF"/><stop offset="1" stop-color="#D8E9FF"/>
+    </linearGradient>
+    <filter id="shade" x="-.4" y="-.4" width="1.8" height="1.9" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+    <path id="tail" d="M284 242 H744 C784 242 816 274 816 314 C816 347 788 375 747 375 H284 C247 375 218 346 218 309 C218 272 247 242 284 242 Z"/>
+    <path id="check" d="M746 242 C787 242 816 275 816 314 C816 335 807 351 792 368 L516 710 C484 750 460 773 419 773 C379 773 354 749 320 715 L192 584 C166 557 166 514 193 488 C219 462 262 462 289 489 L419 622 L675 306 C710 263 725 242 746 242 Z"/>
+  </defs>
+  <g xmlns:xlink="http://www.w3.org/1999/xlink">
+    <use xlink:href="#tile" fill="url(#blue)"/>
+    <use xlink:href="#tile" fill="url(#sky)"/>
+    <use xlink:href="#tile" fill="url(#shine)"/>
+    <use xlink:href="#tile" transform="translate(5 5) scale(.990234375)" fill="none" stroke="url(#rim)" stroke-width="9"/>
+    <g fill="#091B8B" opacity=".42" transform="translate(0 30)" filter="url(#shade)">
+      <use xlink:href="#tail"/><use xlink:href="#check"/>
+    </g>
+    <use xlink:href="#tail" fill="url(#fold)"/>
+    <path fill="#FFFFFF" opacity=".48" d="M218 309 C218 272 247 242 284 242 H744 V248 H284 C248 248 222 274 218 309Z"/>
+    <use xlink:href="#check" fill="url(#front)"/>
+  </g>
+</svg>
