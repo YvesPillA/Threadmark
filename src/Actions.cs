@@ -22,6 +22,15 @@ partial class Desk {
         if(draftTimer!=null)draftTimer.Stop();
         foreach(var r in drafts)db.Pref(r.Key,r.Value);drafts.Clear();
     }
+    void DeleteSelection(){
+        var ids=trashSelection.ToArray();
+        if(ids.Length==0)return;
+        string text="将永久删除选中的 "+ids.Length+" 件事项及其进展、图片、附件和草稿，无法撤销。未选中的事项会保留，若其上级被删除，恢复后将成为独立事项。";
+        if(!Confirm(this,"删除所选事项？",text,"确认删除"))return;
+        FlushDraft();int removed=db.PurgeSelected(ids);
+        trashSelection.Clear();previous=null;current=0;Refresh();
+        Info("已永久删除 "+removed+" 件事项");
+    }
     void DeleteTrash(Item selected){
         bool all=selected==null;
         int count=all?db.Count("trash=1"):1;
@@ -40,6 +49,7 @@ partial class Desk {
         if(!Confirm(this,title,text+"相关进展、图片、附件和草稿也将删除，无法撤销。",all?"确认清空":"确认删除"))return;
         FlushDraft();
         int removed=db.PurgeTrash(all?(int?)null:selected.Id);
+        if(all)trashSelection.Clear();else trashSelection.Remove(selected.Id);
         previous=null;current=0;
         if(all)Go("回收站");else Refresh();
         if(removed==0){Info("没有可删除的事项");return;}
@@ -227,6 +237,7 @@ partial class Desk {
                     fn();on=!on;grid.Children.RemoveAt(1);Put(grid,SwitchMark(on),1);
                 }else{win.Close();fn();}
             },Faint,null,13,11);b.HorizontalContentAlignment=H.Stretch;form.Children.Add(Space(b,0,5));};
+        form.Children.Add(UpdatePanel(win));
         option("深色外观 · "+(dark?"已开":"已关"),"外观偏好仅保存在此电脑",()=>{db.Pref("theme",dark?"light":"dark");Rebuild();});
         option("启动提醒 · "+(db.Pref("alert")=="off"?"已关":"已开"),"打开软件或跨天时提示到期事项",()=>{db.Pref("alert",db.Pref("alert")=="off"?"on":"off");Info("已更新提醒设置");});
         option("AI 只读接口 · "+(db.Pref("bridge")=="on"?"已开":"已关"),"允许本机 MCP 客户端读取事项和进展，附件内容、草稿及回收站除外",()=>{db.Pref("bridge",db.Pref("bridge")=="on"?"off":"on");Info(db.Pref("bridge")=="on"?"已开启只读接口，需另行连接客户端":"已关闭 AI 接口");});
@@ -236,7 +247,7 @@ partial class Desk {
         option("恢复备份","替换前自动保留当前数据库副本",Restore);
         option("打开数据目录","每日保留一份快照，滚动保留最近 7 份",()=>Process.Start("explorer.exe","\""+Store.Home+"\""));
         option("撤销上一步","Ctrl + Z · 支持最近一次事项操作",Undo);
-        form.Children.Add(Space(T("拾序 1.1.0    ·    Ctrl + Shift + Home 将窗口移回鼠标所在屏幕",12,Muted),0,17));
+        form.Children.Add(Space(T("Ctrl + Shift + Home 将窗口移回鼠标所在屏幕",12,Muted),0,17));
         Show(win,form,B("完成",win.Close,Wash,Blue));
     }
     void Report(){

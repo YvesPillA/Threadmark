@@ -8,6 +8,9 @@ namespace Shixu {
 internal partial class Store {
     public const string Archive="trash=0 and parent=0 and state='已经结束'";
     public static bool Terminal(string state){return state=="已经结束"||state=="已取消";}
+    public static bool MainRecord(Entry e){
+        return e.Kind=="进展"||(e.Kind=="状态"&&e.Text!="移入回收站"&&e.Text!="已恢复");
+    }
     public static string VisibleLog(Entry e){
         return e.Kind=="关联"?Regex.Replace(e.Text,@"^创建后续 #\d+\s+","创建后续 · "):e.Text;
     }
@@ -28,7 +31,7 @@ internal partial class Store {
         if(node.State!=target){
             string why=target=="已经结束"?"所有后续已完结，自动结束":children.Count==0?"已移除最后一条后续，恢复处理":
                 Terminal(node.State)?"出现未完成的后续，重新激活":"有待处理的后续";
-            node.History.Add(new Entry(why,"状态"));
+            node.History.Add(new Entry(node.State+" → "+target+"  ·  "+why,"状态"));
             node.State=target;node.Ended=target=="已经结束"?Now:"";
         }
         node.Updated=Now;Write(node);
@@ -105,7 +108,15 @@ internal partial class Store {
     }
     // A null id means the entire recycle bin, regardless of list filters.
     public int PurgeTrash(int? id){
-        string target=id.HasValue?"trash=1 and id="+id.Value:"trash=1";
+        return id.HasValue?PurgeSelected(new[]{id.Value}):PurgeWhere("trash=1",false);
+    }
+    public int PurgeSelected(IEnumerable<int> selection){
+        if(selection==null)throw new ArgumentNullException("selection");
+        var ids=selection.Where(x=>x>0).Distinct().ToArray();
+        if(ids.Length==0)return 0;
+        return PurgeWhere("trash=1 and id in ("+String.Join(",",ids)+")",true);
+    }
+    int PurgeWhere(string target,bool partialDelete){
         string ids="select id from items where "+target;
         int count=0;
         Db.Tx(()=>{
@@ -113,9 +124,9 @@ internal partial class Store {
             if(count==0)return;
             if(Count("trash=0 and parent in ("+ids+")")!=0)
                 throw new Exception("仍有关联的在用事项，已取消删除。");
-            if(id.HasValue){
+            if(partialDelete){
                 // Other discarded branches must remain independently restorable.
-                foreach(var r in Db.Rows("select id from items where trash=1 and parent=?",id.Value)){
+                foreach(var r in Db.Rows("select id from items where trash=1 and parent in ("+ids+") and id not in ("+ids+")")){
                     var child=Read(int.Parse(r[0]));child.Parent=0;Write(child);
                 }
             }

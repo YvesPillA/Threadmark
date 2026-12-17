@@ -16,7 +16,7 @@ using Path=System.IO.Path;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: System.Reflection.AssemblyProduct("Threadmark")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 namespace Shixu {
 partial class Desk:Window {
     Store db;
@@ -40,6 +40,7 @@ partial class Desk:Window {
     [STAThread] public static void Main(string[] args){
         AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges",false);
         AppContext.SetSwitch("Switch.System.Windows.DoNotUsePresentationDpiCapabilityTier2OrGreater",false);
+        UpdateChannel.Finish(args,exe);
         clock.Restart();
         bool testing=false;
 #if CHECKUI
@@ -190,12 +191,15 @@ partial class Desk:Window {
         Sidebar();
         var old=top.Children.OfType<StackPanel>().FirstOrDefault();if(old!=null)top.Children.Remove(old);
         var head=query!=""?"搜索结果":section=="分类"?category:section;
+        if(section=="回收站"&&query=="")head+="  ·  "+db.Count("trash=1");
         var title=T(head,27,Ink,true);title.MaxWidth=280;title.ToolTip=head;
         var h=Put(top,Stack(title,T(DateTime.Now.ToString("yyyy年M月d日  dddd",new System.Globalization.CultureInfo("zh-CN")),12,Muted)));h.HorizontalAlignment=H.Left;
         var cards=body.Children.OfType<Grid>().FirstOrDefault(x=>Grid.GetRow(x)==1);if(cards!=null)body.Children.Remove(cards);
         if(section=="工作台"&&query==""&&view=="列表")Cards();else Put(body,Space(G(),0,16),0,1);
         work.Children.Clear();details=null;
         string w=Where();int n=db.Count(w);
+        string scope=section=="回收站"&&view=="列表"?w:"";
+        if(trashScope!=scope||n==0){trashSelection.Clear();trashScope=scope;}
         if(n>0&&OutlineMode){OutlineView(w,n);return;}
         if(current>0&&db.Count(w+" and id="+current)==0)current=0;
         if(view=="列表"&&current!=0) {

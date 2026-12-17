@@ -45,11 +45,36 @@ class Check {
             }
             Hierarchy(dir);
             Trash(dir);
+            BatchAndHistory(dir);
         }finally{
             var folder=Path.Combine(dir,"每日备份");
             if(Directory.Exists(folder)){foreach(var f in Directory.GetFiles(folder))File.Delete(f);Directory.Delete(folder);}
             foreach(var file in Directory.GetFiles(dir))File.Delete(file);
             Directory.Delete(dir);
+        }
+    }
+    static void BatchAndHistory(string dir){
+        using(var s=new Store(Path.Combine(dir,"batch.db"))){
+            var active=s.Save(new Item{Title="Active"});
+            int a=s.Save(new Item{Title="Group"});
+            int b=s.Save(new Item{Title="Selected"},"",a);
+            int c=s.Save(new Item{Title="Keep"},"",a);
+            foreach(var id in new[]{b,c,a}){
+                var item=s.Read(id);item.Trash=true;s.Save(item);
+                s.Attach(id,"sample.bin",new byte[]{4,7,8});
+                s.Pref("draft"+id,"pending");
+            }
+            Assert(s.PurgeSelected(new int[0])==0&&s.Count("trash=1")==3,"empty selection preserves bin");
+            s.Db.Run("create temp trigger abort_batch before delete on items begin select raise(abort,'forced'); end");
+            bool failed=false;try{s.PurgeSelected(new[]{a,b});}catch{failed=true;}
+            s.Db.Run("drop trigger abort_batch");
+            Assert(failed&&s.Count("trash=1")==3&&s.Read(c).Parent==a&&s.Db.One("select count(*) from files")=="3","batch failure rolls back every selected item");
+            Assert(s.PurgeSelected(new[]{a,b,b,active,-1})==2&&s.Read(active)!=null&&s.Read(a)==null&&s.Read(b)==null,"only distinct selected trash ids are deleted");
+            Assert(s.Read(c).Trash&&s.Read(c).Parent==0&&s.Pref("draft"+c)=="pending"&&s.Pref("draft"+b)==""&&s.Db.One("select owner from files")==c.ToString(),"unselected branch keeps files and draft");
+            var recover=s.Read(c);recover.Trash=false;s.Save(recover);
+            Assert(s.Read(c).Parent==0&&s.Count()==2,"unselected child can be restored");
+            Assert(Store.MainRecord(new Entry("Note"))&&Store.MainRecord(new Entry(""){MediaKey="gallery"})&&Store.MainRecord(new Entry("处理中 → 已经结束","状态")),"timeline includes notes, images and closures");
+            Assert(new[]{"编辑","关联","登记","附件"}.All(k=>!Store.MainRecord(new Entry("detail",k)))&&!Store.MainRecord(new Entry("已恢复","状态"))&&!Store.MainRecord(new Entry("移入回收站","状态")),"activity details hide administrative events");
         }
     }
     static void Trash(string dir){

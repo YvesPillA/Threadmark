@@ -4,7 +4,7 @@
 
 <h1 align="center">Threadmark · 拾序</h1>
 <p align="center">A local-first Windows task tracker with linked follow-ups and a searchable timeline.</p>
-<p align="center">Windows x64 &nbsp;·&nbsp; WPF &nbsp;·&nbsp; SQLite &nbsp;·&nbsp; 1.1.0</p>
+<p align="center">Windows x64 &nbsp;·&nbsp; WPF &nbsp;·&nbsp; SQLite &nbsp;·&nbsp; 1.2.0</p>
 
 拾序是一款本地运行的 Windows 事项管理工具。输入标题即可登记，之后随时补充进展。一件事需要分头处理时，可以创建多条后续，各自安排提醒、记录进展和结案，再从关系树回看整个过程。
 
@@ -40,14 +40,21 @@
 | 查找与筛选 | 按 Ctrl + K 搜索标题、标签、备注与历史进展，按日期和优先级筛选 |
 | 多种视图 | 在列表、表格、看板、日历和关系树之间切换 |
 | 本地存储 | 支持附件、回收站、单步撤销、每日快照和完整备份 |
-| 回收站 | 选中后可恢复或永久删除。清空会删除所有页和筛选外的回收站事项，并尝试回收数据库空间。永久删除不可撤销，已有备份不受影响。 |
+| 处理记录 | 默认显示进展和业务状态变化，展开下方的「操作详情」可查登记、编辑、关联、附件及回收站操作。 |
+| 回收站 | 在列表勾选多条或全选本页，点「删除所选」后确认。翻页保留选择，切换视图或更改筛选、搜索时清除选择。清空会删除所有页和筛选外的回收站事项，并尝试回收数据库空间。永久删除不可撤销，已有备份不受影响。 |
 | Excel | 预览后导入首张工作表，按日期拆分进展，导出事项及关联编号 |
 | 多屏显示 | 适应不同缩放比例。按 Ctrl + Shift + Home 将窗口移到鼠标所在屏幕 |
 | 工作回顾 | 汇总今天、近 7 天或近 30 天处理过的事项 |
 
+## 软件更新
+
+在「设置与数据」中查看当前版本并点「检查更新」。有新版本时，点「更新并重启」。更新器仅在手动操作时通过 HTTPS 访问 GitHub Releases，不上传事项或附件。它核对正式版版本号、GitHub 提供的 SHA-256、包内文件清单及程序版本，替换失败时尝试回滚。请保留原程序名并将程序放在可写目录。
+
+发布正式版时使用 `v主版本.次版本.修订号` 标签，上传 `Threadmark-主版本.次版本.修订号-Windows-x64.zip`。压缩包根目录只包含 `拾序.exe`、`ShixuBridge.exe` 和 `使用说明.txt`，文件名采用 UTF-8 编码。
+
 ## 构建和测试
 
-在 Windows 11 x64 上使用 PowerShell 7 和 .NET Framework 4.8 自带的 C# 编译器构建。主程序不需要 Node.js、第三方数据库服务或网络连接。
+在 Windows 11 x64 上使用 PowerShell 7 和 .NET Framework 4.8 自带的 C# 编译器构建。日常记录和查询支持离线运行，无需 Node.js 或第三方数据库服务。
 
 ```powershell
 ./build.ps1
@@ -74,5 +81,6 @@
 | `src/App.cs`、`src/Views.cs`、`src/Actions.cs` | 窗口导航、视图和用户操作 |
 | `src/Outline.cs`、`src/Pictures.cs` | 关系树、分支展开及图片操作 |
 | `src/Design.cs`、`src/Controls.cs`、`src/WindowPlacement.cs` | 视觉样式、矢量插图和多屏定位 |
+| `src/Updates.cs` | 手动检查、校验、安装和重启 |
 | `src/Excel.cs` | 工作簿导入和导出 |
 | `src/Bridge.cs` | 可选的只读 MCP 进程 |

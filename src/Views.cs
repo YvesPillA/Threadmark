@@ -14,8 +14,8 @@ partial class Desk{
         var grid=G("* Auto");var left=Row(T(compact?(section=="工作台"&&query==""?"待推进":"事项"):"事项",16,Ink,true),Space(T(n.ToString(),14,Muted),7));
         if(section=="回收站"){
             var clear=B("清空回收站",()=>DeleteTrash(null),Faint,Red,10,6);
-            clear.IsEnabled=db.Count("trash=1")>0;
-            left=Row(clear);if(!compact||(!Filtered&&n<1000))left.Children.Add(Space(T(n.ToString(),13,Muted),6));
+            clearBin=clear;clear.IsEnabled=db.Count("trash=1")>0&&trashSelection.Count==0;
+            left=Row(clear);if(!compact)left.Children.Add(Space(T(n.ToString(),13,Muted),6));
         }
         Put(grid,left);
         Button modes=null,sorter=null,filters=null;
@@ -40,14 +40,46 @@ partial class Desk{
         var p=Row(B("上一页",()=>{page--;current=0;Refresh();},null,Blue),T((page+1)+" / "+((n+Size-1)/Size),12,Muted),B("下一页",()=>{page++;current=0;Refresh();},null,Blue));
         p.Children[0].IsEnabled=page>0;p.Children[2].IsEnabled=(page+1)*Size<n;p.HorizontalAlignment=H.Center;return p;
     }
+    readonly HashSet<int> trashSelection=new HashSet<int>();
+    string trashScope="";
+    Button clearBin;
     void ListView(string w,int n){
         var grid=G("39* 14 61*");grid.ColumnDefinitions[0].MinWidth=291;Put(work,grid);
+        if(section=="回收站")grid.ColumnDefinitions[0].MinWidth=308;
         var left=G("*","Auto Auto * Auto");Put(grid,Box(left,Paper,16,0,Line));
-        Put(left,Tools(n,true));Put(left,Divider(),0,1);
+        var toolbar=Stack(Tools(n,true));Put(left,toolbar);Put(left,Divider(),0,1);
         details=G();Put(grid,Box(details,Paper,16,0,Line),2);
         var rows=db.List(w,OrderBy(),Size,page*Size);
         if(current==0)current=int.Parse(rows[0][0]);
         var items=Stack();Button chosen=null;
+        var checks=new Dictionary<int,Button>();
+        Action sync=null;
+        if(section=="回收站"){
+            var bar=G("Auto * Auto");
+            var pageIds=rows.Select(r=>int.Parse(r[0])).ToArray();
+            var mark=Put(bar,B("全选本页",()=>{
+                bool all=pageIds.All(trashSelection.Contains);
+                if(all)trashSelection.ExceptWith(pageIds);else trashSelection.UnionWith(pageIds);
+                sync();
+            },null,Blue,5,5));
+            var reset=Put(bar,B("取消选择",()=>{trashSelection.Clear();sync();},null,Muted,4,5),1);
+            var remove=Put(bar,B("删除所选",DeleteSelection,Faint,Red,8,5),2);
+            sync=()=>{
+                int count=trashSelection.Count;
+                mark.Content=pageIds.All(trashSelection.Contains)?"取消本页":"全选本页";
+                reset.Visibility=count==0?Visibility.Hidden:Visibility.Visible;
+                remove.IsEnabled=count>0;remove.Content="删除所选"+(count==0?"":" ("+count+")");
+                clearBin.IsEnabled=count==0;
+                foreach(var pair in checks){
+                    bool on=trashSelection.Contains(pair.Key);
+                    var markBox=Box(on?I("\uE73E","White",12):null,on?"#176EE7":Paper,5,0,on?"#176EE7":Muted);
+                    markBox.Width=markBox.Height=18;pair.Value.Content=markBox;
+                    pair.Value.ToolTip=on?"取消勾选":"勾选事项";
+                    System.Windows.Automation.AutomationProperties.SetItemStatus(pair.Value,on?"已选中":"未选中");
+                }
+            };
+            toolbar.Children.Add(Space(bar,10,0,10,9));
+        }
         foreach(var r in rows){
             int id=int.Parse(r[0]);var cell=G("* Auto","Auto Auto Auto");
             var title=Put(cell,T(r[1],15,Ink,true));title.ToolTip=r[1];Space(title,0,0,6);
@@ -64,8 +96,17 @@ partial class Desk{
                 if(chosen!=null)chosen.Background=C("Transparent");current=id;chosen=btn;btn.Background=C(Wash);Detail();
             },id==current?Wash:null,null,13,12);btn.HorizontalContentAlignment=H.Stretch;
             if(id==current)chosen=btn;
-            items.Children.Add(Space(btn,0,2,0,2));
+            if(section=="回收站"){
+                var row=G("32 *");
+                var check=B(null,()=>{
+                    if(!trashSelection.Add(id))trashSelection.Remove(id);sync();
+                },null,null,4,6);
+                check.VerticalAlignment=V.Center;checks[id]=check;
+                System.Windows.Automation.AutomationProperties.SetName(check,"选择 "+r[1]);
+                Put(row,check);Put(row,btn,1);items.Children.Add(Space(row,0,2,0,2));
+            }else items.Children.Add(Space(btn,0,2,0,2));
         }
+        if(sync!=null)sync();
         var sc=Put(left,Scroll(Space(items,9,5,9,7)),0,2);
         if(chosen!=null)sc.Loaded+=(o,e)=>chosen.BringIntoView();
         if(n>Size)Put(left,Pager(n),0,3);Detail();
@@ -73,6 +114,25 @@ partial class Desk{
     TextBlock Label(string s){return Space(T(s,13,Muted,true),0,17,0,7);}
     TextBox CopyText(string text){
         var t=Edit(text);t.IsReadOnly=true;t.BorderBrush=C("Transparent");t.Padding=new Thickness(0);t.AcceptsReturn=true;t.TextWrapping=TextWrapping.Wrap;t.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;t.Focusable=true;t.IsReadOnlyCaretVisible=false;return t;
+    }
+    void Timeline(StackPanel panel,Item i,List<Entry> records){
+        int amount=0;var log=Stack();panel.Children.Add(log);
+        Button more=null;
+        Action load=()=>{foreach(var e in records.Skip(amount).Take(25)){
+            var line=G("18 *");var dot=Box(null,e.Kind=="进展"?Blue:Muted,4);dot.Width=dot.Height=7;dot.HorizontalAlignment=H.Left;dot.VerticalAlignment=V.Top;
+            Put(line,Space(dot,1,6));
+            string time=e.Time.Length>16?e.Time.Substring(0,16):e.Time==""?"未注明日期":e.Time;
+            var entry=Stack(T(time+"   "+e.Kind,12,Muted));
+            if(!String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(CopyText(Store.VisibleLog(e)),0,4));
+            if(!String.IsNullOrEmpty(e.MediaKey)){
+                var photos=db.Photos(i.Id,e.MediaKey);
+                if(photos.Count>0)entry.Children.Add(Gallery(photos,false,Detail,!i.Trash));
+                else if(String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(T("图片已删除",13,Muted),0,4));
+            }
+            Put(line,entry,1);
+            log.Children.Add(Space(line,0,4,0,11));amount++;
+        }more.Visibility=amount<records.Count?Visibility.Visible:Visibility.Collapsed;};
+        more=B("加载较早的记录",load,Faint,Blue);load();panel.Children.Add(more);
     }
     void Detail(){
         FlushDraft();details.Children.Clear();var i=db.Read(current);if(i==null)return;
@@ -152,25 +212,23 @@ partial class Desk{
             }
         }
         content.Children.Add(Space(Divider(),0,18,0,0));
-        content.Children.Add(Label("处理记录  ·  "+i.History.Count));
-        if(i.History.Count==0)content.Children.Add(T("还没有进展记录",13,Muted));
-        int amount=0;var log=Stack();content.Children.Add(log);
-        Button more=null;
-        Action load=()=>{foreach(var e in i.History.AsEnumerable().Reverse().Skip(amount).Take(25)){
-            var line=G("18 *");var dot=Box(null,e.Kind=="进展"?Blue:Muted,4);dot.Width=dot.Height=7;dot.HorizontalAlignment=H.Left;dot.VerticalAlignment=V.Top;
-            Put(line,Space(dot,1,6));
-            string time=e.Time.Length>16?e.Time.Substring(0,16):e.Time==""?"未注明日期":e.Time;
-            var entry=Stack(T(time+"   "+e.Kind,12,Muted));
-            if(!String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(CopyText(Store.VisibleLog(e)),0,4));
-            if(!String.IsNullOrEmpty(e.MediaKey)){
-                var photos=db.Photos(i.Id,e.MediaKey);
-                if(photos.Count>0)entry.Children.Add(Gallery(photos,false,Detail,!i.Trash));
-                else if(String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(T("图片已删除",13,Muted),0,4));
-            }
-            Put(line,entry,1);
-            log.Children.Add(Space(line,0,4,0,11));amount++;
-        }more.Visibility=amount<i.History.Count?Visibility.Visible:Visibility.Collapsed;};
-        more=B("加载较早的记录",load,Faint,Blue);load();content.Children.Add(more);
+        var main=i.History.Where(Store.MainRecord).Reverse().ToList();
+        var other=i.History.Where(e=>!Store.MainRecord(e)).Reverse().ToList();
+        content.Children.Add(Label("处理记录  ·  "+main.Count));
+        if(main.Count==0)content.Children.Add(Space(T("暂无进展或状态变更",13,Muted),0,5,0,9));
+        else Timeline(content,i,main);
+        if(other.Count>0){
+            var rest=Stack();rest.Visibility=Visibility.Collapsed;
+            Button toggle=null;
+            Func<bool,StackPanel> face=open=>Row(I(open?"\uE70D":"\uE76C",Muted,11),Space(T("操作详情  ·  "+other.Count,13,Muted,true),7));
+            toggle=B(face(false),()=>{
+                bool open=rest.Visibility!=Visibility.Visible;
+                if(open&&rest.Children.Count==0)Timeline(rest,i,other);
+                rest.Visibility=open?Visibility.Visible:Visibility.Collapsed;toggle.Content=face(open);
+            },Faint,Muted,10,8);
+            toggle.HorizontalContentAlignment=H.Left;
+            content.Children.Add(Space(toggle,0,6,0,2));content.Children.Add(Space(rest,8,9));
+        }
         content.Children.Add(Space(T((i.Created==""?"":"创建于 "+i.Created+"    ·    ")+"事项编号  #"+i.Id.ToString("D4"),12,Muted),0,10,0,4));
         var scroll=Scroll(Space(content,22,0,20,15));Put(grid,scroll,0,1);
         if(i.Trash)return;
