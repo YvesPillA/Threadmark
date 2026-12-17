@@ -43,9 +43,64 @@ class Check {
                 t.RestoreFrom(backup);
                 Assert(t.Count()==3&&t.Count("parent=1")==2&&t.Db.Blob(1).Length==4,"restore links and attachments");
             }
+            Hierarchy(dir);
         }finally{
+            var folder=Path.Combine(dir,"每日备份");
+            if(Directory.Exists(folder)){foreach(var f in Directory.GetFiles(folder))File.Delete(f);Directory.Delete(folder);}
             foreach(var file in Directory.GetFiles(dir))File.Delete(file);
             Directory.Delete(dir);
+        }
+    }
+    static void Hierarchy(string dir){
+        string path=Path.Combine(dir,"v1.db");
+        int root,a,b,c,leaf;
+        using(var s=new Store(path)){
+            root=s.Save(new Item{Title="Root"});
+            a=s.Save(new Item{Title="First"},"",root);
+            b=s.Save(new Item{Title="Second"},"",root);
+            c=s.Save(new Item{Title="Third"},"",root);
+            leaf=s.Save(new Item{Title="Nested"},"",a);
+            var other=s.Read(c);other.State="已经结束";s.Save(other);
+            Assert(s.Count(Store.Archive)==0,"closed sibling hidden from archive");
+            other=s.Read(b);other.State="已经结束";s.Save(other);
+            other=s.Read(leaf);other.State="已经结束";s.Save(other);
+            Assert(s.Read(root).State=="已经结束"&&s.Read(a).State=="已经结束"&&s.Count(Store.Archive)==1,"cascade and one archived series");
+            Assert(s.Read(root).Ended!=""&&s.Read(a).History.Last().Text.Contains("自动结束"),"auto close time and log");
+            s.Undo();
+            Assert(s.Count(Store.Archive)==0&&s.Read(a).State=="有后续"&&s.Read(leaf).State=="处理中","undo all levels atomically");
+            s.Save(other);string sibling=Store.Json.Serialize(s.Read(c));
+            int follow=s.Save(new Item{Title="Additional"},"",leaf);
+            Assert(new[]{root,a,leaf}.All(x=>s.Read(x).State=="有后续"&&s.Read(x).Ended=="")&&s.Count(Store.Archive)==0,"deep follow-up reactivates every ancestor");
+            Assert(Store.Json.Serialize(s.Read(c))==sibling,"reopen leaves sibling intact");
+            var invalid=s.Read(root);invalid.State="已经结束";bool rejected=false;
+            try{s.Save(invalid);}catch{rejected=true;}
+            Assert(rejected&&s.Read(root).State=="有后续","no premature parent close");
+            var f=s.Read(follow);f.State="已经结束";s.Save(f);
+            Assert(s.Count(Store.Archive)==1&&s.Read(root).History.Count(e=>e.Text.Contains("自动结束"))==2,"repeat close retains previous log");
+            f.Trash=true;s.Save(f);
+            Assert(s.Count(Store.Archive)==0&&s.Read(leaf).State=="处理中","last follow-up removed");
+            f.Trash=false;s.Save(f);Assert(s.Count(Store.Archive)==1,"restoring follow-up rolls up");
+            Assert(Store.VisibleLog(new Entry("创建后续 #123  SN #801","关联"))=="创建后续 · SN #801"&&Store.VisibleLog(new Entry("备注 #987"))=="备注 #987","mask generated codes only");
+            s.Attach(root,"fixture.bin",new byte[]{10,20,30});
+            var old=s.Read(root);old.State="有后续";s.Write(old);
+            s.Db.Run("drop table photos");s.Db.Run("pragma user_version=1");
+        }
+        using(var s=new Store(path)){
+            Assert(s.Count(Store.Archive)==1&&s.Db.Blob(1).Length==3,"v1 upgrade recomputes series and keeps file");
+            string old=Directory.GetFiles(Path.Combine(dir,"每日备份"),"*.db").Single();
+            using(var source=new Store(old,true))Assert(source.Db.One("pragma user_version")=="1"&&source.Read(root).State=="有后续","pre-upgrade snapshot matches v1");
+            s.RestoreFrom(old);Assert(s.Count(Store.Archive)==1&&s.Db.Blob(1).Length==3,"restore legacy backup with links");
+            var extra=s.Save(new Item{Title="One more"},"",root);
+            var active=s.Read(extra);active.State="已取消";s.Save(active);
+            Assert(s.Read(root).State=="已经结束"&&s.Read(extra).State=="已取消","cancelled branch is terminal and keeps its status");
+            active.State="暂时搁置";s.Save(active);
+            Assert(s.Read(root).State=="有后续"&&s.Count(Store.Archive)==0,"paused branch keeps series active");
+            var t=System.Diagnostics.Stopwatch.StartNew();
+            s.Db.Tx(()=>{for(int j=0;j<10000;j++)s.Write(new Item{Title="Synthetic "+j,Created=Store.Now,Updated=Store.Now});});
+            Console.WriteLine("METRIC insert10000_ms="+t.ElapsedMilliseconds);
+            t.Restart();var rows=s.List("parent=0 and trash=0",Store.Order,45);int focus=s.Count(Store.Match("Synthetic"));s.Count(Store.TodayFilter);s.Count(Store.Archive);
+            Console.WriteLine("METRIC group_query_ms="+t.ElapsedMilliseconds);
+            Assert(rows.Count==45&&focus==10000,"10000 records pagination and search");
         }
     }
 }

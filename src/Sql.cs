@@ -46,8 +46,8 @@ internal sealed class Sql : IDisposable {
         return list;
     }
     public string One(string sql,params object[] p){var a=Rows(sql,p);return a.Count==0?"":a[0][0];}
-    public byte[] Blob(int id){
-        byte[] data=null;Each("select data from files where id=?",new object[]{id},st=>{data=new byte[sqlite3_column_bytes(st,0)];if(data.Length>0)Marshal.Copy(sqlite3_column_blob(st,0),data,0,data.Length);});return data;
+    public byte[] Blob(int id,bool thumb=false){
+        byte[] data=null;Each(thumb?"select thumb from photos where id=?":"select data from files where id=?",new object[]{id},st=>{data=new byte[sqlite3_column_bytes(st,0)];if(data.Length>0)Marshal.Copy(sqlite3_column_blob(st,0),data,0,data.Length);});return data;
     }
     public void Tx(Action a){Run("begin immediate");try{a();Run("commit");}catch{Run("rollback");throw;}}
     public void Dispose(){if(db!=IntPtr.Zero){sqlite3_close(db);db=IntPtr.Zero;}}

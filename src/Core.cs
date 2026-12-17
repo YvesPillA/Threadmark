@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 
 namespace Shixu {
 public class Entry {
-    public string Time="",Text="",Kind="进展";
+    public string MediaKey="",Time="",Text="",Kind="进展";
     public Entry(){}
     public Entry(string text,string kind="进展",string time=null){Text=text;Kind=kind;Time=time??Store.Now;}
 }
@@ -18,7 +18,7 @@ public class Item {
     [ScriptIgnore] public Dictionary<string,byte[]> Images=new Dictionary<string,byte[]>();
     [ScriptIgnore] public string External="",Previous="";
 }
-internal class Store:IDisposable {
+internal partial class Store:IDisposable {
     public static readonly string[] States={"待处理","处理中","等待反馈","有后续","已经结束","暂时搁置","已取消"};
     public static readonly string[] Priorities={"普通","重要","紧急"};
     public static string Now {get{return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");}}
@@ -39,7 +39,13 @@ internal class Store:IDisposable {
     public Store(string path,bool read=false){
         Db=new Sql(path,read);
         if(read)return;
-        if(int.Parse(Db.One("pragma user_version"))>1)throw new Exception("请使用新版拾序打开此数据库。");
+        int version=int.Parse(Db.One("pragma user_version"));
+        if(version>2)throw new Exception("请使用新版拾序打开此数据库。");
+        if(version==1){
+            var folder=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)),"每日备份");
+            Directory.CreateDirectory(folder);
+            Backup(Path.Combine(folder,"升级前-1.0-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".db"));
+        }
         Db.Tx(()=>{
             Db.Run("create table if not exists items(id integer primary key autoincrement,title text,state text,client text,category text,priority text,due text,follow text,updated text,parent integer,tags text,summary text,created text,ended text,trash integer,source text,search text,body text)");
             Db.Run("create index if not exists ix_state on items(trash,state,updated)");
@@ -48,7 +54,11 @@ internal class Store:IDisposable {
             Db.Run("create table if not exists files(id integer primary key,owner integer,name text,data blob)");
             Db.Run("create index if not exists ix_file on files(owner)");
             Db.Run("create table if not exists prefs(k text primary key,v text)");
-            Db.Run("pragma user_version=1");
+            Db.Run("create table if not exists photos(id integer primary key, slot text, draft text, thumb blob)");
+            Db.Run("create index if not exists ix_draft on photos(draft,slot)");
+            Db.Run("create index if not exists ix_archive on items(trash,parent,state,updated)");
+            if(version==1)Reconcile();
+            Db.Run("pragma user_version=2");
         });
     }
     public string Pref(string k){return Db.One("select v from prefs where k=?",k);}
@@ -70,40 +80,7 @@ internal class Store:IDisposable {
         var note=i.History.LastOrDefault(e=>e.Kind=="进展");
         string search=String.Join("\n",new[]{i.Title,i.Client,i.Detail,i.Notes,i.Category,i.Tags,i.Original,String.Join("\n",i.History.Select(e=>e.Text))});
         Db.Run(@"update items set title=?,state=?,client=?,category=?,priority=?,due=?,follow=?,updated=?,parent=?,tags=?,summary=?,created=?,ended=?,trash=?,source=?,search=?,body=? where id=?",
-            i.Title,i.State,i.Client,i.Category,i.Priority,i.Due,i.Follow,i.Updated,i.Parent,i.Tags,note==null?i.Detail:note.Text,i.Created,i.Ended,i.Trash?1:0,i.Source,search,Json.Serialize(i),i.Id);
-    }
-    public int Save(Item i,string progress="",int parent=0){
-        Item prev=Read(i.Id),origin=Read(parent);
-        if(i.Id==0&&i.State=="有后续")throw new Exception("请先登记事项，再创建后续。");
-        if(i.State=="有后续" && Count("parent="+i.Id+" and trash=0")==0)throw new Exception("请选择「创建后续」并填写下一件事。");
-        if(parent!=0&&(origin==null||origin.Trash||i.Id!=0))throw new Exception("原事项不可用。");
-        if(prev!=null&&prev.Trash&&!i.Trash&&i.Parent!=0){
-            Item parentItem=Read(i.Parent);
-            if(parentItem!=null&&parentItem.Trash)throw new Exception("请先恢复上级事项 #"+i.Parent+"，再恢复这一项。");
-        }
-        if(i.Trash&&(prev==null||!prev.Trash)){
-            if(Count("parent="+i.Id+" and trash=0")>0)throw new Exception("请先处理关联的后续事项，避免丢失关联。");
-            Item p=Read(i.Parent);
-            if(p!=null&&p.State=="有后续"&&Count("parent="+p.Id+" and trash=0")==1)throw new Exception("这是唯一的后续事项。请先将上级事项调整为其他状态。");
-        }
-        var now=Now;
-        Db.Tx(()=>{
-            if(prev==null){i.Created=now;i.Parent=parent;i.History.Add(new Entry("创建事项","登记"));}
-            else if(prev.State!=i.State)i.History.Add(new Entry(prev.State+" → "+i.State,"状态"));
-            else if(prev.Trash!=i.Trash)i.History.Add(new Entry(i.Trash?"移入回收站":"已恢复","状态"));
-            else if(progress.Trim()=="" && Json.Serialize(i)!=Json.Serialize(prev))i.History.Add(new Entry("修改事项信息","编辑"));
-            if(progress.Trim()!="")i.History.Add(new Entry(progress.Trim()));
-            i.Updated=now;
-            if(i.State=="已经结束"||i.State=="已取消"){if(i.Ended=="")i.Ended=now;}else i.Ended="";
-            Write(i);
-            if(origin!=null){
-                var p=Read(parent);p.State="有后续";p.Ended="";p.Updated=now;
-                p.History.Add(new Entry("创建后续 #"+i.Id+"  "+i.Title,"关联"));Write(p);
-            }
-        });
-        int id=i.Id;
-        Undo=()=>Db.Tx(()=>{if(prev!=null)Write(prev);else{Db.Run("delete from files where owner=?",id);Db.Run("delete from items where id=?",id);}if(origin!=null)Write(origin);});
-        return id;
+            i.Title,i.State,i.Client,i.Category,i.Priority,i.Due,i.Follow,i.Updated,i.Parent,i.Tags,note==null?i.Detail:note.Text==""&&!String.IsNullOrEmpty(note.MediaKey)?"图片进展":note.Text,i.Created,i.Ended,i.Trash?1:0,i.Source,search,Json.Serialize(i),i.Id);
     }
     public void Attach(int id,string name,byte[] data){
         if(data.Length>52428800)throw new Exception("单个附件请控制在 50 MB 内。");
@@ -132,6 +109,7 @@ internal class Store:IDisposable {
                 if(i.State=="有后续"&&!items.Any(x=>x.Previous!=""&&x.Previous==i.External)){i.State="处理中";i.Notes+="\n原状态为有后续，请补充关联。";}
                 Write(i);
             }
+            if(n>0)Reconcile();
         });Undo=null;return n;
     }
     public void Backup(string dest){
@@ -147,6 +125,9 @@ internal class Store:IDisposable {
                     Db.Run("delete from main."+table);
                     Db.Run("insert into main."+table+" select * from recovered."+table);
                 }
+                Db.Run("delete from main.photos");
+                if(Db.One("pragma recovered.user_version")=="2")Db.Run("insert into main.photos select * from recovered.photos");
+                Reconcile();
                 Pref("bridge",consent);
             });
         }finally{Db.Run("detach database recovered");}

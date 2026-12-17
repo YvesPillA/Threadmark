@@ -42,20 +42,12 @@ partial class Desk {
         foreach(FrameworkElement b in buttons)b.Margin=M(9);
         Put(g,Stack(Divider(),Space(foot,15,13,23,15)),0,2);win.Content=g;
         #if CHECKUI
-        if(displayTest){DisplayDialog(win);return;}else if(test)TestDialog(win);
+        if(displayTest){DisplayDialog(win);return;}else if(test){TestDialog(win);return;}
 #endif
         win.ShowDialog();
     }
     FrameworkElement Field(string name,FrameworkElement x){return Stack(Space(T(name,13,Muted,true),0,12,0,6),x);}
     Grid Pair(FrameworkElement a,FrameworkElement b){var g=G("* 14 *");Put(g,a);Put(g,b,2);return g;}
-    Button Choice(string value,string[] choices,Action<string> changed){
-        Button b=null;b=B(value,()=>Menu(b,choices,s=>{changed(s);b.Content=s+"   ⌄";}),Faint,Ink,11,9);b.Content=value+"   ⌄";b.HorizontalContentAlignment=H.Left;return b;
-    }
-    DatePicker DateField(string value){
-        var p=new DatePicker{Language=System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN"),Height=36,SelectedDateFormat=DatePickerFormat.Short,Background=C("White"),Foreground=C("#222733"),BorderBrush=C(Line),VerticalContentAlignment=V.Center,FontSize=14};
-        if(value!="")p.SelectedDate=DateTime.Parse(value);return p;
-    }
-    string DateValue(DatePicker d){return d.SelectedDate.HasValue?d.SelectedDate.Value.ToString("yyyy-MM-dd"):"";}
     void EditItem(Item original,Item parent=null){
         bool create=original==null;
         var i=create?new Item():db.Read(original.Id);
@@ -72,12 +64,13 @@ partial class Desk {
         var state=Choice(i.State,Store.States.Where(x=>x!="有后续"||i.State=="有后续").ToArray(),s=>i.State=s);
         var priority=Choice(i.Priority,Store.Priorities,s=>i.Priority=s);
         var form=Stack();
-        if(parent!=null)form.Children.Add(Box(T("来自  #"+parent.Id+"  "+parent.Title+"\n保存后，原事项会标为「有后续」。",13,Blue,false,true),Wash,9,12));
-        if(saved!="")form.Children.Add(Space(T("已恢复上次未提交的草稿",12,Muted),0,7));
-        form.Children.Add(Field("标题  *",title));form.Children.Add(Pair(Field("状态",state),Field("优先级",priority)));
-        form.Children.Add(Field("详细情况",detail));form.Children.Add(Pair(Field("客户 / 联系人",client),Field("分类",cat)));
+        if(parent!=null)form.Children.Add(Box(T("来自  "+parent.Title+"\n有未完成的分支时，上级事项将自动标为「有后续」。",13,Blue,false,true),Wash,9,12));
+        if(saved!=""||db.HasDraft(draftKey))form.Children.Add(Space(T("已恢复上次未提交的草稿",12,Muted),0,7));
+        form.Children.Add(Field("标题  *",title));if(db.HasChildren(i.Id)){state.IsEnabled=false;state.Content=i.State+" · 根据后续自动更新";}
+        form.Children.Add(Pair(Field("状态",state),Field("优先级",priority)));
+        form.Children.Add(PictureField(win,"详细情况",detail,draftKey,"detail",i.Id));form.Children.Add(Pair(Field("客户 / 联系人",client),Field("分类",cat)));
         form.Children.Add(Pair(Field("下次跟进",follow),Field("截止日期",due)));
-        form.Children.Add(Field("标签  ·  多个标签用空格分隔",tags));form.Children.Add(Field("备注",notes));
+        form.Children.Add(Field("标签  ·  多个标签用空格分隔",tags));form.Children.Add(PictureField(win,"备注",notes,draftKey,"notes",i.Id));
         Action read=()=>{
             i.Title=title.Text.Trim();i.Detail=detail.Text.Trim();i.Client=client.Text.Trim();i.Notes=notes.Text.Trim();i.Category=cat.Text.Trim();i.Tags=tags.Text.Trim();
             i.Follow=DateValue(follow);i.Due=DateValue(due);
@@ -85,17 +78,17 @@ partial class Desk {
         bool committed=false;
         Action save=()=>{
             read();if(i.Title==""){title.Focus();title.BorderBrush=C(Red);return;}
-            if(!create&&Store.Json.Serialize(i)==Store.Json.Serialize(original)){committed=true;win.Close();return;}
-            db.Save(i,"",parent==null?0:parent.Id);committed=true;win.Close();
+            if(!create&&!db.HasDraft(draftKey)&&Store.Json.Serialize(i)==Store.Json.Serialize(original)){committed=true;win.Close();return;}
+            db.Save(i,"",parent==null?0:parent.Id,draftKey);committed=true;win.Close();
             if(create||db.Count(Where()+" and id="+i.Id)==0)Jump(i.Id);else Refresh();
             Info(parent!=null?"已创建后续并关联原事项":create?"已登记事项":"已保存修改");
         };
-        var cancel=B("取消",()=>{committed=true;win.Close();},Faint);
+        var cancel=B("取消",()=>{db.ClearPhotos(draftKey);committed=true;win.Close();},Faint);
         string prior=Store.Json.Serialize(i);
         var draft=Timer(1200,()=>{read();var data=Store.Json.Serialize(i);if(data!=prior){db.Pref(draftKey,data);prior=data;}});
-        win.Loaded+=(o,e)=>{title.Focus();title.SelectAll();draft.Start();};
+        win.Loaded+=(o,e)=>{if(!test){title.Focus();title.SelectAll();}draft.Start();};
         win.Closing+=(o,e)=>{draft.Stop();read();db.Pref(draftKey,committed||(!create&&Store.Json.Serialize(original)==Store.Json.Serialize(i))||(create&&i.Title==""&&i.Detail==""&&i.Notes==""&&i.Client==""&&i.Tags==""&&i.Category=="")?"":Store.Json.Serialize(i));};
-        win.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.Enter&&(Keyboard.Modifiers==ModifierKeys.Control||(title.IsKeyboardFocused&&Keyboard.Modifiers==ModifierKeys.None&&!e.ImeProcessedKey.Equals(Key.ImeProcessed)))){e.Handled=true;Safe(save);}};
+        win.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.V&&Keyboard.Modifiers==ModifierKeys.Control&&!notes.IsKeyboardFocused&&!detail.IsKeyboardFocused&&TryPicturePaste(detail)){e.Handled=true;return;}if(e.Key==Key.Enter&&(Keyboard.Modifiers==ModifierKeys.Control||(title.IsKeyboardFocused&&Keyboard.Modifiers==ModifierKeys.None&&!e.ImeProcessedKey.Equals(Key.ImeProcessed)))){e.Handled=true;Safe(save);}};
         Show(win,form,cancel,Primary(parent!=null?"保存并关联":create?"创建事项":"保存修改",save));
     }
     void Change(Item i,string state){
@@ -128,11 +121,6 @@ partial class Desk {
     void AddFiles(int id,string[] names){db.AddFiles(id,names);Refresh();Info("已保存 "+names.Length+" 个附件");}
     void SaveFile(int id,string name){
         var d=new SaveFileDialog{FileName=Path.GetFileName(name),Title="另存附件"};if(d.ShowDialog(this)==true)File.WriteAllBytes(d.FileName,db.Db.Blob(id));
-    }
-    void TreeDialog(int id){
-        var w=Popup("事项关系",640);var tree=Tree(Root(id));
-        tree.AddHandler(Button.ClickEvent,new RoutedEventHandler((o,e)=>w.Close()),true);
-        Show(w,tree,B("关闭",w.Close,Faint));
     }
     void DayDialog(string key,string condition){
         var w=Popup(key+" 的安排",550);var list=Stack();
@@ -195,10 +183,10 @@ partial class Desk {
         if(String.Equals(d.FileName,Store.DefaultFile,StringComparison.OrdinalIgnoreCase))throw new Exception("请选择备份副本。");
         int n;
         using(var src=new Store(d.FileName,true)){
-            if(src.Db.One("pragma integrity_check")!="ok"||src.Db.One("pragma user_version")!="1")throw new Exception("备份无效或版本不兼容。");
+            if(src.Db.One("pragma integrity_check")!="ok"||!new[]{"1","2"}.Contains(src.Db.One("pragma user_version")))throw new Exception("备份无效或版本不兼容。");
             n=src.Count();src.Db.One("select count(*) from files");src.Pref("theme");
         }
-        if(MessageBox.Show(this,"将恢复备份中的 "+n+" 件事项。现有数据会先自动备份，然后整体替换。继续吗？","恢复备份",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(!Confirm(this,"恢复备份","将恢复 "+n+" 件事项。现有数据会先自动备份，再整体替换。","恢复"))return;
         FlushDraft();SafetyCopy();
         db.RestoreFrom(d.FileName);
         db.Undo=null;ResetFilters();previous=null;section="工作台";view="列表";current=page=0;filter=query="";Rebuild();Info("已恢复备份");
@@ -206,9 +194,16 @@ partial class Desk {
     void Settings(){
         var win=Popup("设置与数据",570);var form=Stack();
         Action<string,string,Action> option=(name,hint,fn)=>{
-            var grid=G("* Auto");Put(grid,Stack(T(name,15,Ink,true),Space(T(hint,12,Muted,false,true),0,4,12)));Put(grid,I("\uE76C",Muted,13),1);
-            var b=B(grid,()=>{win.Close();fn();},Faint,null,13,11);b.HorizontalContentAlignment=H.Stretch;form.Children.Add(Space(b,0,5));};
-        option(dark?"切换到浅色":"切换到深色","外观偏好仅保存在此电脑",()=>{db.Pref("theme",dark?"light":"dark");Rebuild();});
+            var grid=G("* Auto");Put(grid,Stack(T(name.Split('·')[0].Trim(),15,Ink,true),Space(T(hint,12,Muted,false,true),0,4,12)));
+            bool toggle=name.Contains("· 已"),on=name.EndsWith("已开");
+            if(toggle)Put(grid,SwitchMark(on),1);
+            else Put(grid,I("\uE76C",Muted,13),1);
+            var b=B(grid,()=>{
+                if(toggle&&!name.StartsWith("深色外观")){
+                    fn();on=!on;grid.Children.RemoveAt(1);Put(grid,SwitchMark(on),1);
+                }else{win.Close();fn();}
+            },Faint,null,13,11);b.HorizontalContentAlignment=H.Stretch;form.Children.Add(Space(b,0,5));};
+        option("深色外观 · "+(dark?"已开":"已关"),"外观偏好仅保存在此电脑",()=>{db.Pref("theme",dark?"light":"dark");Rebuild();});
         option("启动提醒 · "+(db.Pref("alert")=="off"?"已关":"已开"),"打开软件或跨天时提示到期事项",()=>{db.Pref("alert",db.Pref("alert")=="off"?"on":"off");Info("已更新提醒设置");});
         option("AI 只读接口 · "+(db.Pref("bridge")=="on"?"已开":"已关"),"允许本机 MCP 客户端读取事项和进展，附件内容、草稿及回收站除外",()=>{db.Pref("bridge",db.Pref("bridge")=="on"?"off":"on");Info(db.Pref("bridge")=="on"?"已开启只读接口，需另行连接客户端":"已关闭 AI 接口");});
         option("从 Excel 导入","预览第一张工作表的事项、进展与嵌入图片",Import);
@@ -217,7 +212,7 @@ partial class Desk {
         option("恢复备份","替换前自动保留当前数据库副本",Restore);
         option("打开数据目录","每日保留一份快照，滚动保留最近 7 份",()=>Process.Start("explorer.exe","\""+Store.Home+"\""));
         option("撤销上一步","Ctrl + Z · 支持最近一次事项操作",Undo);
-        form.Children.Add(Space(T("拾序 1.0.2    ·    Ctrl + Shift + Home 将窗口移回鼠标所在屏幕",12,Muted),0,17));
+        form.Children.Add(Space(T("拾序 1.1.0    ·    Ctrl + Shift + Home 将窗口移回鼠标所在屏幕",12,Muted),0,17));
         Show(win,form,B("完成",win.Close,Wash,Blue));
     }
     void Report(){
@@ -227,7 +222,7 @@ partial class Desk {
             var lines=new List<string>{"工作回顾    "+start+" 至 "+Store.Today,""};
             foreach(var group in new[]{new[]{"期间完成","trash=0 and state='已经结束' and ended>='"+start+"'"},new[]{"期间推进",Store.Pending+" and updated>='"+start+"'"},new[]{"待跟进或已逾期",Store.TodayFilter},new[]{"超过 7 天未更新（含日期缺失）",Store.Stale}}){
                 var a=db.List(group[1],"updated desc,id desc",100);lines.Add(group[0]+"（"+db.Count(group[1])+"）");
-                foreach(var r in a)lines.Add("• #"+r[0]+" "+r[1]+(r[3]==""?"":" · "+r[3])+(r[11]==""?"":"\n   "+r[11].Replace("\n"," ")));
+                foreach(var r in a)lines.Add("• "+r[1]+(r[3]==""?"":" · "+r[3])+(r[11]==""?"":"\n   "+r[11].Replace("\n"," ")));
                 if(a.Count==100)lines.Add("每组最多展示 100 件，完整数据请导出 Excel。");lines.Add("");
             }text.Text=String.Join("\r\n",lines);text.ScrollToHome();
         };

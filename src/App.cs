@@ -16,7 +16,7 @@ using Path=System.IO.Path;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: System.Reflection.AssemblyProduct("Threadmark")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 namespace Shixu {
 partial class Desk:Window {
     Store db;
@@ -65,7 +65,7 @@ partial class Desk:Window {
     [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);
     [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool ShowWindow(IntPtr h,int mode);
     void Safe(Action a){try{a();}catch(Exception e){Fail(e);}}
-    void Fail(Exception e){if(test){File.WriteAllText(probe+".error",e.ToString());Close();}else MessageBox.Show(e.Message,"拾序",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    void Fail(Exception e){if(test){File.WriteAllText(probe+".error",e.ToString());Close();}else NotifyError(e.Message);}
     void Info(string s){toast.Text=s;toast.Visibility=Visibility.Visible;notice.Stop();notice.Start();}
     DispatcherTimer Timer(int ms,Action f){var t=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};t.Tick+=(o,e)=>Safe(f);return t;}
     Desk(Store store,bool inspect){
@@ -76,7 +76,7 @@ partial class Desk:Window {
 #if CHECKUI
         if(displayTest){isolated=false;Opacity=0;ShowInTaskbar=false;ShowActivated=false;}
 #endif
-        if(isolated){ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.Manual;Left=-20000;Top=-20000;Width=1320;Height=860;}
+        if(isolated){ShowActivated=false;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.Manual;Left=-20000;Top=-20000;Width=1320;Height=860;}
         else placement=new WindowPlacement(this);
         notice=Timer(3400,()=>{notice.Stop();toast.Visibility=Visibility.Collapsed;});
         typing=Timer(190,()=>{typing.Stop();query=search.Text.Trim();current=page=0;Refresh();});
@@ -143,16 +143,16 @@ partial class Desk:Window {
         search=Put(searchFrame,Edit(query),1);search.BorderBrush=C("Transparent");search.Height=36;
         var ph=Put(searchFrame,Space(T("搜索事项、客户、进展",13,Muted),10),1);ph.IsHitTestVisible=false;ph.Visibility=query==""?Visibility.Visible:Visibility.Hidden;
         search.TextChanged+=(o,e)=>{ph.Visibility=search.Text==""?Visibility.Visible:Visibility.Hidden;typing.Stop();typing.Start();};
-        Put(searchFrame,Space(B("×",()=>search.Clear(),null,Muted,6,3),0,0,4),2);
+        Put(searchFrame,Space(IconButton("\uE711","清空搜索",()=>search.Clear()),0,0,3),2);
         Put(top,Space(Box(searchFrame,Paper,10,0,Line),0,0,12),1).VerticalAlignment=V.Center;
         var add=Put(top,Primary("新建事项",()=>EditItem(null),"\uE710"),2);add.ToolTip="Ctrl + N";add.VerticalAlignment=V.Center;
-        toast=T("",14,"White",true);toast.IsHitTestVisible=false;toast.Background=C("#ED253043");toast.Padding=new Thickness(18,10,18,10);toast.Visibility=Visibility.Collapsed;toast.HorizontalAlignment=H.Center;toast.VerticalAlignment=V.Bottom;
-        Put(root,Space(toast,0,0,0,24),0,0,2);
+        toast=T("",14,"White",true);toast.IsHitTestVisible=false;toast.Background=C("Transparent");toast.Padding=new Thickness(18,10,18,10);toast.Visibility=Visibility.Collapsed;toast.HorizontalAlignment=H.Center;toast.VerticalAlignment=V.Bottom;
+        var flash=Box(toast,"#F2253043",11);flash.HorizontalAlignment=H.Center;flash.VerticalAlignment=V.Bottom;flash.IsHitTestVisible=false;Put(root,Space(flash,0,0,0,24),0,0,2);
         Refresh();
     }
     void Go(string dest,string cat="",int id=0){
         previous=null;ResetFilters();section=dest;category=cat;filter=query="";search.Text="";typing.Stop();page=0;current=id;
-        if(id!=0||dest=="回收站")view="列表";
+        if(id!=0||dest=="回收站"||dest=="已经结束"||dest=="全部事项")view="列表";
         Refresh();
     }
     void Jump(int id){
@@ -172,6 +172,7 @@ partial class Desk:Window {
         else if(section=="已逾期")w=Store.Late;
         else if(section=="久未更新")w=Store.Stale;
         else if(section=="分类")w+=" and category="+Store.Quote(category);
+        else if(section=="已经结束")w=Store.Archive;
         else if(Store.States.Contains(section))w+=" and state="+Store.Quote(section);
         if(section=="回收站"&&query!="")w+=" and "+Store.Match(query);
         if(filterStatus!="")w+=" and state="+Store.Quote(filterStatus);
@@ -185,7 +186,7 @@ partial class Desk:Window {
     void Refresh(){
         FlushDraft();
         stats.Clear();foreach(var r in db.Db.Rows("select state,count(*) from items where trash=0 group by state"))stats[r[0]]=int.Parse(r[1]);
-        int total=stats.Values.Sum();stats["全部事项"]=total;stats["今日跟进"]=db.Count(Store.TodayFilter);stats["已逾期"]=db.Count(Store.Late);stats["久未更新"]=db.Count(Store.Stale);
+        int total=stats.Values.Sum();stats["已经结束"]=db.Count(Store.Archive);stats["全部事项"]=total;stats["今日跟进"]=db.Count(Store.TodayFilter);stats["已逾期"]=db.Count(Store.Late);stats["久未更新"]=db.Count(Store.Stale);
         Sidebar();
         var old=top.Children.OfType<StackPanel>().FirstOrDefault();if(old!=null)top.Children.Remove(old);
         var head=query!=""?"搜索结果":section=="分类"?category:section;
@@ -195,6 +196,7 @@ partial class Desk:Window {
         if(section=="工作台"&&query==""&&view=="列表")Cards();else Put(body,Space(G(),0,16),0,1);
         work.Children.Clear();details=null;
         string w=Where();int n=db.Count(w);
+        if(n>0&&OutlineMode){OutlineView(w,n);return;}
         if(current>0&&db.Count(w+" and id="+current)==0)current=0;
         if(view=="列表"&&current!=0) {
             var pos=db.Db.One("select rn from (select id,row_number() over(order by "+OrderBy()+")-1 rn from items where "+w+") where id=?",current);
@@ -224,8 +226,8 @@ partial class Desk:Window {
         var nav=Stack();
         Action<string,string,int,string> item=(name,icon,n,cat)=>{
             bool on=query==""&&(cat==""?section==name:section=="分类"&&category==cat);
-            var row=G("26 * Auto");
-            Put(row,I(icon,on?Blue:Muted,15));Put(row,T(name,14,on?Blue:Ink,on),1);
+            var row=G("31 * Auto");
+            Put(row,I(icon,on?Blue:Muted,16)).HorizontalAlignment=H.Left;Put(row,T(name,14,on?Blue:Ink,on),1);
             if(n>0)Put(row,T(n.ToString(),12,on?Blue:Muted),2);
             var button=B(row,()=>Go(cat==""?name:"分类",cat),on?Paper:null,null,13,8);button.HorizontalContentAlignment=H.Stretch;
             nav.Children.Add(Space(button,0,1,0,1));
@@ -251,7 +253,7 @@ partial class Desk:Window {
         for(int j=0;j<4;j++){
             var name=labels[j];var row=G("* 45*");row.ColumnDefinitions[0].Width=new GridLength(55,GridUnitType.Star);
             var left=Stack(T(name,14,Ink,true),Space(T(Count(name).ToString(),31,Ink,true),0,4));left.VerticalAlignment=V.Center;
-            Put(row,left);Put(row,Art(j,82),1).MaxWidth=86;
+            Put(row,left);var art=Art(j,82);art.Width=double.NaN;art.Height=double.NaN;art.MaxHeight=68;art.MaxWidth=84;Put(row,art,1);
             var b=B(row,()=>Go(name),null,null,16,10);b.HorizontalContentAlignment=H.Stretch;b.Height=102;
             var frame=Box(b,null,16);frame.Background=Grad(a[j],z[j]);Put(grid,Space(frame,j==0?0:6,0,j==3?0:6),j);
         }

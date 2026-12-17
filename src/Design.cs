@@ -27,15 +27,22 @@ partial class Desk:Window {
         Ink=dark?"#EDF0F7":"#1E2431";Muted=dark?"#A7B0C2":"#687285";Paper=dark?"#22262F":"#FFFFFF";
         Ground=dark?"#181B22":"#F7F8FB";Side=dark?"#1D2129":"#EFF2F7";Line=dark?"#363D4B":"#E6E9EF";Faint=dark?"#2C323D":"#F2F4F8";
         Blue=dark?"#7CB5FF":"#1769DD";Wash=dark?"#243B56":"#E6F0FF";Red=dark?"#FF948E":"#CA453E";
-        Foreground=C(Ink);Background=C(Ground);
+        Foreground=C(Ink);Background=C(Ground);ApplyHints();
         string ns=" xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' ";
         slim=(Style)XamlReader.Parse("<Style "+ns+@" TargetType='ScrollBar'>
           <Style.Triggers><Trigger Property='Orientation' Value='Vertical'>
           <Setter Property='Width' Value='9'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>
           <Grid Background='Transparent' Margin='0,3,0,3'><Track Name='PART_Track' IsDirectionReversed='True' Orientation='Vertical'>
           <Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>
-          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border CornerRadius='4' Background='#608493A8' Margin='2,0'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border CornerRadius='4' Background='#608493A8' Width='5' HorizontalAlignment='Right' Margin='0,0,2,0'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
           <Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>
+          </Track></Grid></ControlTemplate></Setter.Value></Setter></Trigger>
+          <Trigger Property='Orientation' Value='Horizontal'>
+          <Setter Property='Height' Value='12'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>
+          <Grid Background='Transparent' Margin='3,0,3,0'><Track Name='PART_Track' Orientation='Horizontal'>
+          <Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageLeftCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border CornerRadius='3' Background='#808493A8' Height='6' VerticalAlignment='Bottom' Margin='0,0,0,1'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          <Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageRightCommand' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>
           </Track></Grid></ControlTemplate></Setter.Value></Setter></Trigger></Style.Triggers></Style>");
         tpl=(ControlTemplate)XamlReader.Parse("<ControlTemplate "+ns+@" TargetType='Button'>
           <Grid><Border Background='{TemplateBinding Background}' CornerRadius='9' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}'/>
@@ -60,15 +67,15 @@ partial class Desk:Window {
         return new TextBlock{Text=value,FontSize=size,Foreground=C(color??Ink),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=V.Center,
           TextWrapping=wrap?TextWrapping.Wrap:TextWrapping.NoWrap,TextTrimming=wrap?TextTrimming.None:TextTrimming.CharacterEllipsis};
     }
-    TextBlock I(string code,string color=null,double size=16){var i=T(code,size,color);i.FontFamily=new FontFamily("Segoe MDL2 Assets");return i;}
+    TextBlock I(string code,string color=null,double size=16){var i=T(code,size,color);i.FontFamily=new FontFamily("Segoe MDL2 Assets");i.TextAlignment=TextAlignment.Center;i.Width=Math.Ceiling(size+2);i.Height=Math.Ceiling(size*1.12);i.LineHeight=i.Height;i.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;i.TextTrimming=TextTrimming.None;return i;}
     Border Box(UIElement x,string bg=null,double rad=12,double pad=0,string line=null){
         return new Border{Child=x,Background=C(bg??Paper),CornerRadius=new CornerRadius(rad),Padding=new Thickness(pad),BorderThickness=new Thickness(line==null?0:1),BorderBrush=C(line??"Transparent")};
     }
     Border Divider(){return new Border{Height=1,Background=C(Line)};}
     ScrollViewer Scroll(UIElement x){var sv=new ScrollViewer{Content=x,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly};sv.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=slim;return sv;}
     Button B(object content,Action fn,string bg=null,string fg=null,double pad=12,double py=8){
-        var btn=new Button{Template=tpl,Background=C(bg??"Transparent"),Foreground=C(fg??Ink),BorderThickness=new Thickness(0),Content=content,Padding=new Thickness(pad,py,pad,py),FontSize=14,Cursor=Cursors.Hand,HorizontalContentAlignment=H.Center};
-        btn.Click+=(o,e)=>{e.Handled=true;Safe(fn);};return btn;
+        var btn=new Button{Template=tpl,Background=C(bg??"Transparent"),Foreground=C(fg??Ink),BorderThickness=new Thickness(0),Content=content,Padding=new Thickness(pad,py,pad,py),FontSize=14,FocusVisualStyle=null,Cursor=Cursors.Hand,HorizontalContentAlignment=H.Center};
+        btn.MinHeight=content is string?34:0;btn.Click+=(o,e)=>{e.Handled=true;Safe(fn);};return btn;
     }
     Button Primary(string title,Action fn,string icon=null){
         return B(icon==null?(object)title:Row(I(icon,"White",15),Space(T(title,14,"White",true),7)) ,fn,"#176EE7","White",16,10);
@@ -77,7 +84,9 @@ partial class Desk:Window {
     TextBox Edit(string text="",int lines=1){
         var e=new TextBox{Text=text??"",Foreground=C(Ink),CaretBrush=C(Blue),Background=C(Paper),BorderBrush=C(Line),Template=editTpl,FontSize=14,Padding=new Thickness(10,8,10,8),VerticalContentAlignment=lines==1?V.Center:V.Top,
             AcceptsReturn=lines>1,TextWrapping=lines>1?TextWrapping.Wrap:TextWrapping.NoWrap,VerticalScrollBarVisibility=lines>1?ScrollBarVisibility.Auto:ScrollBarVisibility.Hidden};
-        if(lines>1)e.Height=lines*23+18;return e;
+        if(lines>1)e.Height=lines*23+18;
+        e.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=slim;
+        TextActions(e);return e;
     }
     string StateColor(string status){
         switch(status){
@@ -91,11 +100,6 @@ partial class Desk:Window {
     }
     string Tint(string color){return (dark?"#26":"#14")+color.Substring(1);}
     Border Badge(string state){var color=StateColor(state);var b=Box(Space(T(state,12,color,true),8,3,8,3),Tint(color),6);b.HorizontalAlignment=H.Right;return b;}
-    void Menu(Button b,IEnumerable<string> choices,Action<string> choose){
-        var menu=new ContextMenu{PlacementTarget=b,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,FontSize=14,MinWidth=Math.Max(130,b.ActualWidth)};
-        foreach(var s in choices){var val=s;var mi=new MenuItem{Header=val.Replace("_","__"),Padding=new Thickness(6,6,10,6)};mi.Click+=(o,e)=>Safe(()=>choose(val));menu.Items.Add(mi);}
-        menu.IsOpen=true;
-    }
     // Vector illustrations scale with display DPI, no external image requests.
     FrameworkElement Art(int k,double width){
         var cv=new Canvas{Width=112,Height=90};

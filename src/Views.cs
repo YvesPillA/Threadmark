@@ -15,8 +15,8 @@ partial class Desk{
         Put(grid,left);
         Button modes=null,sorter=null,filters=null;
         string[] views={"列表","表格","看板","日历","关系树"};
-        modes=B(Row(I("\uE8FD",Blue,14),Space(T(view,13,Blue),6),Space(I("\uE70D",Blue,10),6)),()=>Menu(modes,views,v=>{view=v;page=0;Refresh();}),Wash,Blue,9,7);
-        sorter=IconButton("\uE8CB","排序 · "+sort,()=>Menu(sorter,new[]{"最近更新","新建时间","优先级","临近日期"},s=>{sort=s;current=page=0;Refresh();}));
+        modes=B(Row(I("\uE8FD",Blue,14),Space(T(view,13,Blue),6),Space(I("\uE70D",Blue,10),6)),()=>Menu(modes,views,v=>{view=v;page=0;Refresh();},view),Wash,Blue,9,7);
+        sorter=IconButton("\uE8CB","排序 · "+sort,()=>Menu(sorter,new[]{"最近更新","新建时间","优先级","临近日期"},s=>{sort=s;current=page=0;Refresh();},sort));
         filters=IconButton("\uE71C","按客户、状态、优先级及更新日期筛选",FilterDialog);
         if(Filtered){filters.Background=C(Wash);filters.Content=T("已筛选",12,Blue);}
         var buttons=Row();
@@ -51,7 +51,7 @@ partial class Desk{
             if(snippet=="")snippet=r[3]!=""?r[3]:"尚未添加进展";
             Put(cell,Space(T(snippet,13,Muted),0,6),0,1,2);
             string due=When(r);string info=String.Join("  ·  ",new[]{r[5]=="普通"?"":r[5],r[3],r[4],r[10]}.Where(v=>v!=""));
-            if(info=="")info="#"+r[0];
+            if(info=="")info=r[9]!="0"?"后续事项":"";
             Put(cell,Space(T(info,12,r[5]=="普通"?Muted:Red),0,8,4),0,2);
             Put(cell,Space(T(due!=""?due:r[8].Length>=10?r[8].Substring(0,10):"",12,due=="已逾期"?Red:due!=""?Blue:Muted),0,8),1,2);
             Button btn=null;
@@ -72,7 +72,7 @@ partial class Desk{
     void Detail(){
         FlushDraft();details.Children.Clear();var i=db.Read(current);if(i==null)return;
         var grid=G("*","Auto * Auto");Put(details,grid);
-        var head=G("* Auto");var meta=Row(T("#"+i.Id.ToString("D4"),12,Muted,true),Space(Badge(i.State),10));
+        var head=G("* Auto");var meta=Row(Badge(i.State));
         if(i.Priority!="普通")meta.Children.Add(Space(T(i.Priority,12,Red,true),9));
         if(previous!=null)meta.Children.Insert(0,Space(IconButton("\uE72B","返回原视图  Alt + ←",previous),0,0,5));
         Put(head,meta);
@@ -95,12 +95,14 @@ partial class Desk{
         var times=new[]{i.Follow!=""?"跟进  "+i.Follow:"",i.Due!=""?"截止  "+i.Due:"",i.Ended!=""?"结束  "+i.Ended.Substring(0,10):""};
         if(times.Any(v=>v!=""))content.Children.Add(Space(T(String.Join("     ",times.Where(v=>v!="")),13,Muted,false,true),0,2,0,8));
         if(!i.Trash){
+            bool derived=db.HasChildren(i.Id);
             Button status=null;
-            status=B(Row(T("更改状态",13,Ink),Space(I("\uE70D",Muted,10),8)),()=>Menu(status,Store.States,s=>Change(i,s)),Faint,Ink,10,8);
-            var bar=new WrapPanel();bar.Children.Add(Space(status,0,2,6,2));
-            if(i.State!="已经结束"&&i.State!="已取消")bar.Children.Add(Space(B("结束事项",()=>Change(i,"已经结束"),Faint,Ink,11,7),0,2,6,2));
+            status=B(Row(T("更改状态",13,Ink),Space(I("\uE70D",Muted,10),8)),()=>Menu(status,Store.States,s=>Change(i,s),i.State),Faint,Ink,10,8);
+            var bar=new WrapPanel();status.Height=36;status.Padding=M(11,0,11);if(!derived)bar.Children.Add(Space(status,0,2,6,2));
+            if(!derived&&i.State!="已经结束"&&i.State!="已取消")bar.Children.Add(Space(B("结束事项",()=>Change(i,"已经结束"),Faint,Ink,11,7),0,2,6,2));
             bar.Children.Add(Space(B("创建后续",()=>EditItem(null,i),Wash,Blue,11,7),0,2,6,2));
-            bar.Children.Add(IconButton("\uEA8F","设置跟进提醒",()=>Snooze(i)));
+            if(!derived)bar.Children.Add(IconButton("\uEA8F","设置跟进提醒",()=>Snooze(i)));
+            foreach(FrameworkElement control in bar.Children){control.Height=36;control.VerticalAlignment=V.Center;}
             content.Children.Add(Space(bar,0,5,0,2));
         }
         var children=db.Db.Rows("select id,title,state from items where parent=? and trash=0 order by id",i.Id);
@@ -108,16 +110,38 @@ partial class Desk{
             var g=G("* Auto");Put(g,T("关联事项",13,Muted,true));Put(g,B("查看关系树",()=>TreeDialog(i.Id),null,Blue,0,5),1);
             content.Children.Add(Space(g,0,12));
             Action<string,int,string> link=(s,id,title)=>{
-                var btn=B(T(s+"   #"+id+"   "+title,13,Blue,false,true),()=>Jump(id),Wash,null,10,7);btn.HorizontalContentAlignment=H.Left;content.Children.Add(Space(btn,0,3));};
+                var btn=B(T(s+"   "+title,13,Blue,false,true),()=>Jump(id),Wash,null,10,7);btn.HorizontalContentAlignment=H.Left;content.Children.Add(Space(btn,0,3));};
             if(i.Parent!=0){var p=db.Read(i.Parent);if(p!=null)link("来自",p.Id,p.Title);}
-            foreach(var c in children)link("后续",int.Parse(c[0]),c[1]+"  ·  "+c[2]);
+            int shown=0;Button next=null;Action showLinks=null;showLinks=()=>{
+                if(next!=null)content.Children.Remove(next);
+                foreach(var c in children.Skip(shown).Take(8)){
+                    link("后续",int.Parse(c[0]),c[1]+"  ·  "+c[2]);shown++;
+                }
+                if(shown<children.Count){
+                    next=B("更多后续  ·  还剩 "+(children.Count-shown)+" 件",showLinks,Faint,Blue);
+                    content.Children.Add(Space(next,0,4));
+                }
+            };
+            showLinks();
         }
         if(i.Detail!=""){content.Children.Add(Label("详细情况"));content.Children.Add(CopyText(i.Detail));}
+        AddGallery(content,i.Id,"detail",!i.Trash,i.Detail==""?"详情图片":null);
         if(i.Notes!=""){content.Children.Add(Label("备注"));content.Children.Add(Box(T(i.Notes,14,Ink,false,true),Faint,8,11));}
-        var files=db.Db.Rows("select id,name,length(data) from files where owner=?",i.Id);
+        AddGallery(content,i.Id,"notes",!i.Trash,i.Notes==""?"备注图片":null);
+        var files=db.Db.Rows("select id,name,length(data) from files where owner=? and id not in (select id from photos)",i.Id);
         if(files.Count>0){
             content.Children.Add(Label("附件  ·  "+files.Count));
-            foreach(var f in files){var r=f;var btn=B(T(r[1]+"     "+Math.Max(1,int.Parse(r[2])/1024)+" KB    ↓",13,Blue),()=>SaveFile(int.Parse(r[0]),r[1]),Faint);btn.HorizontalContentAlignment=H.Left;btn.ToolTip="另存附件";content.Children.Add(Space(btn,0,3));}
+            var pictures=files.Where(f=>ImageFile(f[1])).ToList();
+            foreach(var f in files){
+                var r=f;var row=G("* Auto");int index=pictures.IndexOf(f);
+                var btn=B(T(r[1]+"     "+Math.Max(1,int.Parse(r[2])/1024)+" KB",13,Blue),()=>{
+                    if(index<0)SaveFile(int.Parse(r[0]),r[1]);
+                    else PreviewPhotos(this,pictures,index,Detail,false);
+                },Faint);
+                btn.HorizontalContentAlignment=H.Stretch;btn.ToolTip=index<0?"另存附件":"预览图片";
+                Put(row,btn);if(index>=0)Put(row,IconButton("\uE896","另存附件",()=>SaveFile(int.Parse(r[0]),r[1])),1);
+                content.Children.Add(Space(row,0,3));
+            }
         }
         content.Children.Add(Space(Divider(),0,18,0,0));
         content.Children.Add(Label("处理记录  ·  "+i.History.Count));
@@ -126,27 +150,37 @@ partial class Desk{
         Button more=null;
         Action load=()=>{foreach(var e in i.History.AsEnumerable().Reverse().Skip(amount).Take(25)){
             var line=G("18 *");var dot=Box(null,e.Kind=="进展"?Blue:Muted,4);dot.Width=dot.Height=7;dot.HorizontalAlignment=H.Left;dot.VerticalAlignment=V.Top;
-            Put(line,Space(dot,1,6));var entry=Stack(T((e.Time.Length>16?e.Time.Substring(0,16):e.Time==""?"未注明日期":e.Time)+"   "+e.Kind,12,Muted),Space(CopyText(e.Text),0,4));Put(line,entry,1);
+            Put(line,Space(dot,1,6));
+            string time=e.Time.Length>16?e.Time.Substring(0,16):e.Time==""?"未注明日期":e.Time;
+            var entry=Stack(T(time+"   "+e.Kind,12,Muted));
+            if(!String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(CopyText(Store.VisibleLog(e)),0,4));
+            if(!String.IsNullOrEmpty(e.MediaKey)){
+                var photos=db.Photos(i.Id,e.MediaKey);
+                if(photos.Count>0)entry.Children.Add(Gallery(photos,false,Detail,!i.Trash));
+                else if(String.IsNullOrEmpty(e.Text))entry.Children.Add(Space(T("图片已删除",13,Muted),0,4));
+            }
+            Put(line,entry,1);
             log.Children.Add(Space(line,0,4,0,11));amount++;
         }more.Visibility=amount<i.History.Count?Visibility.Visible:Visibility.Collapsed;};
         more=B("加载较早的记录",load,Faint,Blue);load();content.Children.Add(more);
-        if(i.Created!="")content.Children.Add(Space(T("创建于 "+i.Created,12,Muted),0,10,0,4));
+        content.Children.Add(Space(T((i.Created==""?"":"创建于 "+i.Created+"    ·    ")+"事项编号  #"+i.Id.ToString("D4"),12,Muted),0,10,0,4));
         var scroll=Scroll(Space(content,22,0,20,15));Put(grid,scroll,0,1);
         if(i.Trash)return;
         var draft=Edit(db.Pref("draft"+i.Id),2);draft.Height=65;draft.Padding=new Thickness(10,8,10,8);
-        var editor=G("*","Auto Auto");Put(editor,draft);
-        var hint=Put(editor,Space(T("记录一条新进展…",14,Muted),12,9));hint.VerticalAlignment=V.Top;hint.IsHitTestVisible=false;
+        var tray=Stack();string progressKey="draft"+i.Id;BindPhotos(draft,progressKey,"progress",tray);
+        var editor=G("*","Auto Auto Auto");Put(editor,tray,0,1);Put(editor,draft);
+        var hint=Put(editor,Space(T("记录进展，或粘贴图片…",14,Muted),12,9));hint.VerticalAlignment=V.Top;hint.IsHitTestVisible=false;
         hint.Visibility=draft.Text==""?Visibility.Visible:Visibility.Hidden;
         draft.TextChanged+=(o,e)=>{hint.Visibility=draft.Text==""?Visibility.Visible:Visibility.Hidden;QueueDraft("draft"+i.Id,draft.Text);};
         var bottom=G("Auto * Auto");
-        Put(bottom,IconButton("\uE723","添加附件，也可以将文件拖入详情",()=>PickFiles(i.Id)));
+        Put(bottom,Row(PicturePicker(this,draft),IconButton("\uE723","添加附件",()=>PickFiles(i.Id))));
         Put(bottom,T("Ctrl + Enter",12,Muted),1);
-        Action submit=()=>{if(draft.Text.Trim()==""){draft.Focus();return;}db.Save(i,draft.Text);QueueDraft("draft"+i.Id,"");FlushDraft();Refresh();Info("已添加进展");};
-        Put(bottom,Primary("添加进展",submit),2);Put(editor,Space(bottom,0,7),0,1);
+        Action submit=()=>{if(draft.Text.Trim()==""&&!db.HasDraft(progressKey)){draft.Focus();return;}db.Save(i,draft.Text,0,progressKey);QueueDraft("draft"+i.Id,"");FlushDraft();Refresh();Info("已添加进展");};
+        Put(bottom,Primary("添加进展",submit),2);Put(editor,Space(bottom,0,7),0,2);
         draft.KeyDown+=(o,e)=>{if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.Control){Safe(submit);e.Handled=true;}};
         Put(grid,Stack(Divider(),Space(editor,18,12,18,13)),0,2);
         grid.AllowDrop=true;grid.PreviewDragOver+=(o,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Effects=DragDropEffects.Copy;e.Handled=true;}};
-        grid.PreviewDrop+=(o,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Handled=true;Safe(()=>AddFiles(i.Id,(string[])e.Data.GetData(DataFormats.FileDrop)));}};
+        grid.PreviewDrop+=(o,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Handled=true;Safe(()=>{if(!AcceptPictures(draft,e.Data))AddFiles(i.Id,(string[])e.Data.GetData(DataFormats.FileDrop));});}};
     }
     FrameworkElement OtherView(string w,int n){
         if(view=="日历")return CalendarView(w);
@@ -158,44 +192,30 @@ partial class Desk{
                 Put(col,Space(Row(Badge(name),Space(T(count.ToString(),13,Muted),9)),10,10,0,6));
                 var stack=Stack();int shown=0;Button more=null;Action load=()=>{
                     foreach(var r in db.List(condition,OrderBy(),30,shown)){
-                        var id=int.Parse(r[0]);var card=Stack(T(r[1],14,Ink,true,true),Space(T("#"+id+"   "+r[3]+"   "+When(r),12,Muted),0,8));
+                        var id=int.Parse(r[0]);var card=Stack(T(r[1],14,Ink,true,true),Space(T((r[3]+"   "+When(r)).Trim(),12,Muted),0,8));
                         var btn=B(card,()=>Jump(id),Paper,null,12,12);btn.HorizontalContentAlignment=H.Stretch;stack.Children.Add(Space(btn,0,0,0,7));shown++;
                     }more.Visibility=shown<count?Visibility.Visible:Visibility.Collapsed;
                 };more=B("加载更多",load,null,Blue);load();Put(col,Scroll(Space(Stack(stack,more),9,3,9,8)),0,1);
                 lanes.Children.Add(Space(Box(col,Faint),0,0,10));
             }
-            return Space(new ScrollViewer{Content=lanes,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled},16,0,16,14);
+            var board=new ScrollViewer{Content=lanes,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
+            board.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=slim;
+            return Space(board,16,0,16,14);
         }
         var grid=G("*","* Auto");var list=Stack();var data=db.List(w,OrderBy(),Size,page*Size);
-        if(view=="关系树"){
-            var roots=new HashSet<int>();foreach(var r in data){int root=Root(int.Parse(r[0]));if(roots.Add(root)){list.Children.Add(Tree(root));list.Children.Add(Space(Divider(),0,9,0,9));}}
-        }else{
+        {
             Action<string[],bool> row=(cells,header)=>{
-                var g=G("58 2.4* 1.1* 95 75 105 105");
-                for(int j=0;j<cells.Length;j++)Put(g,Space(T(cells[j],13,header?Muted:j==3?StateColor(cells[j]):Ink,header),0,0,6),j);
+                var g=G("2.4* 1.1* 95 75 105 105");
+                for(int j=1;j<cells.Length;j++)Put(g,Space(T(cells[j],13,header?Muted:j==3?StateColor(cells[j]):Ink,header),0,0,6),j-1);
                 var b=B(g,()=>Jump(int.Parse(cells[0])),header?Faint:null,null,10,11);b.IsHitTestVisible=!header;b.HorizontalContentAlignment=H.Stretch;list.Children.Add(b);list.Children.Add(Divider());
             };
-            row(new[]{"编号","事项标题","客户","状态","优先级","跟进日期","截止日期"},true);
+            row(new[]{"","事项标题","客户","状态","优先级","跟进日期","截止日期"},true);
             foreach(var r in data)row(new[]{r[0],r[1],r[3],r[2],r[5],r[7],r[6]},false);
         }
         Put(grid,Scroll(list));if(n>Size)Put(grid,Pager(n),0,1);return Space(grid,14,0,14,12);
     }
-    int Root(int id){var seen=new HashSet<int>();while(seen.Add(id)){var p=db.Db.One("select parent from items where id=?",id);if(p==""||p=="0")break;id=int.Parse(p);}return id;}
-    FrameworkElement Tree(int id){
-        var stack=Stack();var todo=new Stack<Tuple<int,int>>();todo.Push(Tuple.Create(id,0));var seen=new HashSet<int>();bool done=true;
-        while(todo.Count>0){
-            var node=todo.Pop();int item=node.Item1;if(!seen.Add(item))continue;
-            var r=db.Db.Rows("select title,state,trash from items where id=?",item).FirstOrDefault();if(r==null)continue;
-            if(r[2]=="0"&&r[1]!="已经结束"&&r[1]!="已取消"&&r[1]!="有后续")done=false;
-            var line=G("* Auto");Put(line,T((node.Item2>0?"↳   ":"")+"#"+item+"   "+r[0],14,Ink,item==current,true));Put(line,Badge(r[2]=="1"?"回收站":r[1]),1);
-            var btn=B(line,()=>Jump(item),item==current?Wash:Faint);btn.HorizontalContentAlignment=H.Stretch;
-            stack.Children.Add(Space(btn,Math.Min(10,node.Item2)*19,4));
-            foreach(var c in db.Db.Rows("select id from items where parent=? and trash=0 order by id desc",item))todo.Push(Tuple.Create(int.Parse(c[0]),node.Item2+1));
-        }
-        return Stack(Space(T(done?"已全部结束":"仍有事项待推进",12,Muted),0,4,0,4),stack);
-    }
     FrameworkElement CalendarView(string w){
-        var g=G("*","Auto Auto *");var bar=Row(B("‹",()=>{month=month.AddMonths(-1);Refresh();},Faint),Space(T(month.ToString("yyyy 年 M 月"),17,Ink,true),14,0,14),B("›",()=>{month=month.AddMonths(1);Refresh();},Faint),Space(B("本月",()=>{month=DateTime.Today.AddDays(1-DateTime.Today.Day);Refresh();},Wash,Blue),10),Space(T("按跟进日和截止日显示",13,Muted),14));Put(g,bar);
+        var g=G("*","Auto Auto *");var bar=Row(B(I("\uE76B",Muted,14),()=>{month=month.AddMonths(-1);Refresh();},Faint),Space(T(month.ToString("yyyy 年 M 月"),17,Ink,true),14,0,14),B(I("\uE76C",Muted,14),()=>{month=month.AddMonths(1);Refresh();},Faint),Space(B("本月",()=>{month=DateTime.Today.AddDays(1-DateTime.Today.Day);Refresh();},Wash,Blue),10),Space(T("按跟进日和截止日显示",13,Muted),14));Put(g,bar);
         var header=G("* * * * * * *");for(int j=0;j<7;j++)Put(header,Space(T("周"+"一二三四五六日"[j],13,Muted),8,9,0,9),j);Put(g,header,0,1);
         var days=G("* * * * * * *","* * * * * *");var start=month.AddDays(-(((int)month.DayOfWeek+6)%7));
         for(int j=0;j<42;j++){

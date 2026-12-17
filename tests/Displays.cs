@@ -70,12 +70,23 @@ partial class Desk {
             if(monitors.Length<2)throw new Exception("requires two displays");
             await Task.Delay(180);
             var start=MonitorFromPoint(System.Windows.Forms.Cursor.Position,2);Measure(this,"launch",start,"launch");
+            int root=db.Save(new Item{Title="画册交付"});
+            db.Save(new Item{Title="确认封面",State="已经结束"},"",root);
+            int child=db.Save(new Item{Title="校对内页"},"",root);
+            var input=new PictureInput{Draft="display",Slot="detail"};
+            db.Db.Tx(()=>StageImage(input,"sample.png",Encode(TestImage(1))));
+            int leaf=db.Save(new Item{Title="检查插图",Detail="核对更新后的插图与版面。"},"",child,input.Draft);
+            var photos=db.Photos(leaf,"detail");
             foreach(var m in monitors){
+                Go("工作台");
                 expected=m;
                 string tag=(WindowPlacement.Scale(m)*100).ToString();
                 placement.ResetTo(m);await Task.Delay(200);Measure(this,"center",m,"home-"+tag);
                 WindowState=WindowState.Maximized;await Task.Delay(190);Measure(this,"maximize",m,"max-"+tag,true);
                 WindowState=WindowState.Normal;await Task.Delay(220);Measure(this,"restore",m);
+                Go("全部事项","",leaf);UpdateLayout();await Task.Delay(90);Measure(this,"outline",m,"tree-"+tag);
+                dialogCase="preview";PreviewPhotos(this,photos,0,Detail,true);
+                dialogCase="follow";EditItem(null,db.Read(leaf));
                 dialogCase="editor";EditItem(null);
                 dialogCase="settings";Settings();
                 var a=WindowPlacement.Work(m);double sc=WindowPlacement.Scale(m);

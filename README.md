@@ -4,7 +4,7 @@
 
 <h1 align="center">Threadmark · 拾序</h1>
 <p align="center">A local-first Windows task tracker with linked follow-ups and a searchable timeline.</p>
-<p align="center">Windows x64 &nbsp;·&nbsp; WPF &nbsp;·&nbsp; SQLite &nbsp;·&nbsp; 1.0.2</p>
+<p align="center">Windows x64 &nbsp;·&nbsp; WPF &nbsp;·&nbsp; SQLite &nbsp;·&nbsp; 1.1.0</p>
 
 拾序是一款本地运行的 Windows 事项管理工具。输入标题即可登记，之后随时补充进展。一件事需要分头处理时，可以创建多条后续，各自安排提醒、记录进展和结案，再从关系树回看整个过程。
 
@@ -23,6 +23,14 @@
 ├─ 第二章           等待反馈
 └─ 第三章           处理中
 ```
+
+## 图片与关系树
+
+- 新建、编辑和创建后续时，可分别为详情和备注添加图片。在进展框可只提交图片，也可配文字。支持粘贴、拖入和文件多选。点击缩略图可切换、缩放、复制或保存原图。
+- 「全部事项」默认按系列展开，点击箭头收起单个分支，也可以全部展开或收起。搜索时临时展开匹配项的上级。事项编号仅在详情底部显示。
+- 有后续的事项由分支决定状态。全部直接后续已结束或已取消时，上级自动结束，逐级向上更新。取消的分支保留原状态，暂停的分支仍待处理。
+- 「已经结束」按完整系列统计，一个系列只列一次。新增未完成的后续或重新开启分支会将整个系列移出归档，其他已完成的分支保持原状。
+- 从 1.0 升级时会先在数据目录的「每日备份」中保留旧库副本，再更新关联状态。升级后请使用新版程序。完整备份包含图片，Excel 不包含图片文件。
 
 ## 常用功能
 
@@ -61,8 +69,9 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/Core.cs`、`src/Sql.cs` | 事项、分支、事务和数据访问 |
+| `src/Core.cs`、`src/Sql.cs`、`src/Relations.cs` | 事项、分支、事务和数据访问 |
 | `src/App.cs`、`src/Views.cs`、`src/Actions.cs` | 窗口导航、视图和用户操作 |
-| `src/Design.cs`、`src/WindowPlacement.cs` | 视觉样式、矢量插图和多屏定位 |
+| `src/Outline.cs`、`src/Pictures.cs` | 关系树、分支展开及图片操作 |
+| `src/Design.cs`、`src/Controls.cs`、`src/WindowPlacement.cs` | 视觉样式、矢量插图和多屏定位 |
 | `src/Excel.cs` | 工作簿导入和导出 |
 | `src/Bridge.cs` | 可选的只读 MCP 进程 |
